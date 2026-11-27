@@ -1,0 +1,11 @@
+From: "Acme" <security@acme.example>
+To: user@example.com
+Subject: New sign-in to your account
+Date: Tue, 24 Nov 2026 17:27:00 +0000
+Message-ID: <fx0141@acme.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+New sign-in to your account from IP 192.168.1.23 at 10:42 on 27/11/2026. If this wasn't you, reset your password.
+

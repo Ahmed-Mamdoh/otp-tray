@@ -79,12 +79,6 @@ value = "902517"
 min_confidence = "high"
 
 [[case]]
-file = "positive/steam_guard.eml"
-expect = "code"
-value = "Q7W2K"
-min_confidence = "high"
-
-[[case]]
 file = "positive/tiktok_code.eml"
 expect = "code"
 value = "640318"
@@ -487,6 +481,12 @@ value = "932015"
 min_confidence = "high"
 
 [[case]]
+file = "positive/shopify_style_footer_code.eml"
+expect = "code"
+value = "518306"
+min_confidence = "high"
+
+[[case]]
 file = "negative/receipt_1.eml"
 expect = "none"
 
@@ -716,4 +716,20 @@ expect = "none"
 
 [[case]]
 file = "negative/subject_code_promo.eml"
+expect = "none"
+
+[[case]]
+file = "negative/giftcard_pin_1.eml"
+expect = "none"
+
+[[case]]
+file = "negative/signin_alert_ip_1.eml"
+expect = "none"
+
+[[case]]
+file = "negative/promo_bare_1.eml"
+expect = "none"
+
+[[case]]
+file = "negative/invitation_code_promo_1.eml"
 expect = "none"

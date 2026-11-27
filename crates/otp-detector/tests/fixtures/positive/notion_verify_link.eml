@@ -1,21 +1,21 @@
 From: "Notion" <notify@mail.notion.so>
 To: user@example.com
 Subject: Confirm your email address
-Date: Tue, 24 Nov 2026 11:21:00 +0000
-Message-ID: <fx0063@mail.notion.so>
+Date: Tue, 24 Nov 2026 10:14:00 +0000
+Message-ID: <fx0062@mail.notion.so>
 MIME-Version: 1.0
-Content-Type: multipart/alternative; boundary="=_otp_0063_boundary"
+Content-Type: multipart/alternative; boundary="=_otp_0062_boundary"
 
 This is a multi-part message in MIME format.
 
---=_otp_0063_boundary
+--=_otp_0062_boundary
 Content-Type: text/plain; charset=utf-8
 Content-Transfer-Encoding: quoted-printable
 
 Verify=20your=20email:=20https://www.notion.so/verifyEmail?token=3Da1b2c3d4=
 e5
 
---=_otp_0063_boundary
+--=_otp_0062_boundary
 Content-Type: text/html; charset=utf-8
 Content-Transfer-Encoding: quoted-printable
 
@@ -27,4 +27,4 @@ tion.</p><p><a=20href=3D"https://www.notion.so/verifyEmail?token=3Da1b2c3d4=
 e5">Verify=20email</a></p><p><a=20href=3D"https://www.notion.so/unsubscribe=
 ">Unsubscribe</a></p></div></body></html>
 
---=_otp_0063_boundary--
+--=_otp_0062_boundary--
