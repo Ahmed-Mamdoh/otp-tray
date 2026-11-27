@@ -238,7 +238,7 @@ fn glued(text: &str, start: usize, end: usize) -> bool {
         || id(a1, a2)
 }
 
-/// `[A-Z0-9]{5,8}`, possibly split by one dash into balanced halves
+/// `[A-Z0-9]{6,8}`, possibly split by one dash into balanced halves
 /// ("AB12-CD"), with at least
 /// one digit and one letter, not part of a longer identifier, path or
 /// address.
@@ -252,7 +252,7 @@ fn alnum_tokens(text: &str, out: &mut Vec<Raw>) {
             .split_once('-')
             .is_none_or(|(x, y)| x.len().abs_diff(y.len()) <= 2);
         if !balanced
-            || !(5..=8).contains(&value.len())
+            || !(6..=8).contains(&value.len())
             || !value.chars().any(|c| c.is_ascii_digit())
             || !value.chars().any(|c| c.is_ascii_uppercase())
         {

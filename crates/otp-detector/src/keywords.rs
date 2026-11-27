@@ -30,8 +30,6 @@ const EN: &[&str] = &[
     "access code",
     "your code",
     "two-factor",
-    "steam guard",
-    "access from new",
 ];
 const AR: &[&str] = &[
     "رمز التحقق",
