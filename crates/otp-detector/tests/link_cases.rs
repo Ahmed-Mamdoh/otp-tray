@@ -140,3 +140,19 @@ fn sign_in_forms_match() {
         );
     }
 }
+
+#[test]
+fn concatenated_verify_paths_match() {
+    for path in [
+        "verifyemail",
+        "magiclink",
+        "activateaccount",
+        "confirmEmail",
+        "verifyEmail",
+    ] {
+        let html = format!(r#"<a href="https://x.com/{path}?t=1">Go</a>"#);
+        assert!(link_of(&html).is_some(), "{path}");
+    }
+    let html = r#"<a href="https://x.com/deactivateaccount">Go</a><a href="https://x.com/authority">Go</a>"#;
+    assert_eq!(link_of(html), None);
+}

@@ -117,19 +117,57 @@ fn candidate(url: String, label: &str) -> Option<Candidate> {
     let path_query = after_scheme
         .find(['/', '?', '#'])
         .map_or("", |i| &after_scheme[i..]);
-    let haystack = format!("{path_query} {label}").to_lowercase();
-    let haystack = strip_percent_escapes(&haystack);
-    let tokens: Vec<&str> = haystack
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|t| !t.is_empty())
-        .collect();
+    let haystack = strip_percent_escapes(&format!("{path_query} {label}"));
+    let tokens = tokenize(&haystack);
     let latin = KEYWORDS
         .iter()
-        .filter(|kw| tokens.windows(kw.len()).any(|w| w == **kw))
+        .filter(|kw| {
+            tokens.windows(kw.len()).any(|w| {
+                w.iter()
+                    .zip(kw.iter())
+                    .all(|(t, k)| token_matches(t, k, kw.len()))
+            })
+        })
         .count();
+    let haystack = haystack.to_lowercase();
     let arabic = KEYWORDS_AR.iter().filter(|w| haystack.contains(*w)).count();
     let hits = latin + arabic;
     (hits > 0).then_some(Candidate { url, host, hits })
+}
+
+/// Suffixes that may follow a keyword inside one token ("verifyemail").
+const SUFFIXES: &[&str] = &[
+    "email", "mail", "account", "user", "identity", "device", "login", "signin", "address", "link",
+];
+
+/// Lowercased tokens split on non-alphanumerics and camelCase boundaries.
+fn tokenize(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut prev_lower = false;
+    for c in s.chars() {
+        let boundary = !c.is_alphanumeric() || (c.is_uppercase() && prev_lower);
+        if boundary && !cur.is_empty() {
+            out.push(std::mem::take(&mut cur));
+        }
+        if c.is_alphanumeric() {
+            cur.extend(c.to_lowercase());
+        }
+        prev_lower = c.is_lowercase();
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+/// A token is the keyword, or (for single-token keywords) keyword + suffix.
+fn token_matches(token: &str, keyword: &str, seq_len: usize) -> bool {
+    token == keyword
+        || (seq_len == 1
+            && token
+                .strip_prefix(keyword)
+                .is_some_and(|rest| SUFFIXES.contains(&rest)))
 }
 
 /// Replaces `%2F`-style escapes with spaces so that an encoded redirect
@@ -196,6 +234,14 @@ mod tests {
         ] {
             assert_eq!(https_host(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn tokenize_splits_camel_case() {
+        assert_eq!(
+            tokenize("/a/verifyEmail?x=1"),
+            ["a", "verify", "email", "x", "1"]
+        );
     }
 
     #[test]
