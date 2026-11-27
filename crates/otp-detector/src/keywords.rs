@@ -30,6 +30,8 @@ const EN: &[&str] = &[
     "access code",
     "your code",
     "two-factor",
+    "steam guard",
+    "access from new",
 ];
 const AR: &[&str] = &[
     "رمز التحقق",
@@ -135,18 +137,26 @@ const PROMO: &[&str] = &[
     "كود خصم",
     "كوبون",
     "رمز ترويجي",
+    "invitation",
+    "is inviting you",
+    "meeting id",
 ];
 
 /// Words that mark the number next to them as a code (proximity ranking).
 /// Also the anchor a number needs before it can be auto-copied.
 const CODE_WORDS: &str = "code|codes|otp|pin|passcode|password|código|codigo|kod|kodu|kodunuz|\
     senha|contraseña|passwort|şifre|bestätigungscode|verifizierungscode|sicherheitscode|\
-    anmeldecode|einmalcode|einmalpasswort|رمز|كود|الرمز|الكود";
+    anmeldecode|einmalcode|einmalpasswort|رمز|كود|الرمز|الكود|كلمة المرور لمرة واحدة|كلمة السر";
 
 const SENDER_HINTS: &[&str] = &["no-reply", "noreply", "security", "account", "verify"];
 
 static VERIFY_RE: LazyLock<Regex> =
     LazyLock::new(|| phrase_regex([EN, AR, ES, FR, DE, PT, TR].concat()));
+/// "Your Apple ID Code", "your Instagram code": a possessive, up to three
+/// words, then "code". Only used when no listed phrase matched.
+static YOUR_CODE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\byour\s+(?:\w+\s+){1,3}(?:code|otp)\b").expect("your-code regex")
+});
 static PROMO_RE: LazyLock<Regex> = LazyLock::new(|| phrase_regex(PROMO.to_vec()));
 pub(crate) static CODE_WORD_RE: LazyLock<Regex> =
     LazyLock::new(|| phrase_regex(CODE_WORDS.split('|').collect()));
@@ -195,11 +205,17 @@ pub(crate) fn score(email: &OwnedEmail) -> u32 {
 pub(crate) fn score_body(email: &OwnedEmail, body: &Body) -> u32 {
     let subject = normalize(&email.subject);
     let head: String = body.scoring_text().chars().take(600).collect();
-    let positive = 3 * distinct(&VERIFY_RE, &subject)
-        + distinct(&VERIFY_RE, &head)
-        + sender_bonus(&email.from_addr);
+    let positive = 3 * verify_hits(&subject) + verify_hits(&head) + sender_bonus(&email.from_addr);
     let negative = 3 * distinct(&PROMO_RE, &subject) + distinct(&PROMO_RE, &head);
     positive.saturating_sub(negative)
+}
+
+/// Distinct listed phrases; failing any, the open-ended "your ... code".
+fn verify_hits(text: &str) -> u32 {
+    match distinct(&VERIFY_RE, text) {
+        0 => u32::from(YOUR_CODE_RE.is_match(text)),
+        n => n,
+    }
 }
 
 fn distinct(re: &Regex, text: &str) -> u32 {

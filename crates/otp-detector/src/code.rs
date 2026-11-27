@@ -79,6 +79,13 @@ static ORDER_TIGHT_RE: LazyLock<Regex> = LazyLock::new(|| {
     )
     .unwrap()
 });
+/// "ending 4829", "last 4: 4829", "****4829": card and account tails.
+static CARD_TAIL_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:\b(?:ending|ends|last\s+(?:four|4)|terminada|terminando|finissant|endend|sonu)(?:\s+(?:in|with|en|por|avec|auf|ile))?|[*•]{2,}|\bx{2,}|المنتهية\s+ب[ـ]?|ينتهي\s+ب[ـ]?)\s*[:#]?\s*$",
+    )
+    .unwrap()
+});
 static PHONE_WORD_RE: LazyLock<Regex> = LazyLock::new(|| {
     words("call|tel|tel.|fax|whatsapp|hotline|telefon|teléfono|téléphone|telefone|اتصل|هاتف")
 });
@@ -162,6 +169,11 @@ fn from_rendered(r: &Rendered) -> Vec<Candidate> {
             }
         }
     }
+    // A mail with an unsubscribe footer is a newsletter or notice: a bare
+    // number in it with no code word, emphasis or boxes is not a code.
+    if cutoff < text.len() {
+        out.retain(|c| c.evidence);
+    }
     out.sort_by(|a, b| b.score.cmp(&a.score).then(a.start.cmp(&b.start)));
     out
 }
@@ -226,7 +238,7 @@ fn glued(text: &str, start: usize, end: usize) -> bool {
         || id(a1, a2)
 }
 
-/// `[A-Z0-9]{6,8}`, possibly split by one dash into balanced halves
+/// `[A-Z0-9]{5,8}`, possibly split by one dash into balanced halves
 /// ("AB12-CD"), with at least
 /// one digit and one letter, not part of a longer identifier, path or
 /// address.
@@ -240,7 +252,7 @@ fn alnum_tokens(text: &str, out: &mut Vec<Raw>) {
             .split_once('-')
             .is_none_or(|(x, y)| x.len().abs_diff(y.len()) <= 2);
         if !balanced
-            || !(6..=8).contains(&value.len())
+            || !(5..=8).contains(&value.len())
             || !value.chars().any(|c| c.is_ascii_digit())
             || !value.chars().any(|c| c.is_ascii_uppercase())
         {
@@ -329,6 +341,7 @@ impl Context {
             || overlaps(&self.links, r)
             || near(text, &self.orders, r, 25)
             || ORDER_TIGHT_RE.is_match(prefix(text, r.start, 40))
+            || CARD_TAIL_RE.is_match(prefix(text, r.start, 40))
             || next_to_currency(text, r)
     }
 }
