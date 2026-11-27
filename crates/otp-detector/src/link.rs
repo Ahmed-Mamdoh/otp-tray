@@ -11,19 +11,21 @@ use crate::Confidence;
 use crate::OwnedEmail;
 use crate::parse::{capped, decode_entities};
 
-const KEYWORDS: &[&str] = &[
-    "verify",
-    "verification",
-    "confirm",
-    "activate",
-    "magic",
-    "login",
-    "signin",
-    "sign-in",
-    "auth",
-    "تأكيد",
-    "تفعيل",
+/// Latin keywords as token sequences, matched on whole tokens ("sign-in",
+/// "sign_in" and "signin" all hit; "deactivate" and "author" do not).
+const KEYWORDS: &[&[&str]] = &[
+    &["verify"],
+    &["verification"],
+    &["confirm"],
+    &["activate"],
+    &["magic"],
+    &["login"],
+    &["signin"],
+    &["sign", "in"],
+    &["auth"],
 ];
+/// Arabic attaches prefixes to words, so these stay substring matches.
+const KEYWORDS_AR: &[&str] = &["تأكيد", "تفعيل"];
 const EXCLUDED: &[&str] = &[
     "unsubscribe",
     "preferences",
@@ -106,12 +108,50 @@ fn text_links(text: &str) -> Vec<Candidate> {
 
 fn candidate(url: String, label: &str) -> Option<Candidate> {
     let host = https_host(&url)?;
-    let haystack = format!("{} {}", url.to_lowercase(), label.to_lowercase());
-    if EXCLUDED.iter().any(|w| haystack.contains(w)) {
+    let lowered = format!("{} {}", url.to_lowercase(), label.to_lowercase());
+    if EXCLUDED.iter().any(|w| lowered.contains(w)) {
         return None;
     }
-    let hits = KEYWORDS.iter().filter(|w| haystack.contains(*w)).count();
+    // Keywords never count in the host ("auth0.com" is not a verify link).
+    let after_scheme = &url[url.find("://").map_or(0, |i| i + 3)..];
+    let path_query = after_scheme
+        .find(['/', '?', '#'])
+        .map_or("", |i| &after_scheme[i..]);
+    let haystack = format!("{path_query} {label}").to_lowercase();
+    let haystack = strip_percent_escapes(&haystack);
+    let tokens: Vec<&str> = haystack
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .collect();
+    let latin = KEYWORDS
+        .iter()
+        .filter(|kw| tokens.windows(kw.len()).any(|w| w == **kw))
+        .count();
+    let arabic = KEYWORDS_AR.iter().filter(|w| haystack.contains(*w)).count();
+    let hits = latin + arabic;
     (hits > 0).then_some(Candidate { url, host, hits })
+}
+
+/// Replaces `%2F`-style escapes with spaces so that an encoded redirect
+/// target ("...%2Fverify%3Ft%3D1") still splits into tokens.
+fn strip_percent_escapes(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < b.len() {
+        let escape = b[i] == b'%'
+            && b.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+            && b.get(i + 2).is_some_and(u8::is_ascii_hexdigit);
+        if escape {
+            out.push(' ');
+            i += 3;
+        } else {
+            let c = s[i..].chars().next().unwrap_or(' ');
+            out.push(c);
+            i += c.len_utf8();
+        }
+    }
+    out
 }
 
 /// The lowercased host of an absolute `https://` URL; `None` for anything

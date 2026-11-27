@@ -80,3 +80,63 @@ fn most_hits_wins_ties_go_first() {
         DetectionKind::Link("https://a.com/verify-confirm".to_string())
     );
 }
+
+fn link_of(html: &str) -> Option<DetectionKind> {
+    detect(&email("Confirm your email", None, Some(html))).map(|d| d.kind)
+}
+
+#[test]
+fn deactivate_link_not_verification() {
+    let html = r#"<a href="https://x.com/account/deactivate">Deactivate account</a>"#;
+    assert_eq!(link_of(html), None);
+}
+
+#[test]
+fn author_link_not_verification() {
+    let html = r#"<a href="https://x.com/blog/author/jane">Meet the author</a>"#;
+    assert_eq!(link_of(html), None);
+}
+
+#[test]
+fn verify_email_path_token_matches() {
+    let html = r#"<a href="https://x.com/account/verify-email?t=1">Go</a>"#;
+    assert_eq!(
+        link_of(html),
+        Some(DetectionKind::Link(
+            "https://x.com/account/verify-email?t=1".to_string()
+        ))
+    );
+}
+
+#[test]
+fn keyword_in_host_only_ignored() {
+    let html = r#"<a href="https://auth0.com/blog/news">Read more</a><a href="https://verify.example.com/news">News</a>"#;
+    assert_eq!(link_of(html), None);
+}
+
+#[test]
+fn tracking_redirect_with_verify_qualifies() {
+    let url = "https://click.sendgrid.net/ls/click?upn=https%3A%2F%2Fapp.com%2Fverify%3Ft%3D1";
+    let html = format!(r#"<a href="{url}">Go</a>"#);
+    assert_eq!(link_of(&html), Some(DetectionKind::Link(url.to_string())));
+}
+
+#[test]
+fn uppercase_https_scheme_accepted() {
+    let html = r#"<a href="HTTPS://x.com/verify?t=1">Go</a>"#;
+    assert!(link_of(html).is_some());
+}
+
+#[test]
+fn sign_in_forms_match() {
+    for href in [
+        "https://x.com/sign-in?t=1",
+        "https://x.com/signin",
+        "https://x.com/sign_in",
+    ] {
+        assert!(
+            link_of(&format!(r#"<a href="{href}">Go</a>"#)).is_some(),
+            "{href}"
+        );
+    }
+}
