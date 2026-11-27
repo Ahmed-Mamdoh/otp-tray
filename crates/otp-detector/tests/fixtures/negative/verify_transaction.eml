@@ -1,0 +1,12 @@
+From: "City Bank" <alerts@citybank.example>
+To: user@example.com
+Subject: Please verify this transaction
+Date: Tue, 24 Nov 2026 08:24:00 +0000
+Message-ID: <fx0132@citybank.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+We noticed a card payment of $120.00 at ELECTRO MART. Reference 482913.
+If this was you, no action is needed. If not, call the number on your card.
+

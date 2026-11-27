@@ -1,0 +1,14 @@
+From: "Amazon" <shipment-tracking@amazon.com>
+To: user@example.com
+Subject: Your package has shipped
+Date: Tue, 24 Nov 2026 10:02:00 +0000
+Message-ID: <fx0086@amazon.com>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<!DOCTYPE=20html><html=20lang=3D"en"=20dir=3D"ltr"><head><meta=20charset=3D=
+"utf-8"><style>body{font-family:Arial,sans-serif;color:#222}</style></head>=
+<body><div=20style=3D"max-width:560px;margin:0=20auto"><p>Your=20package=20=
+is=20on=20its=20way.</p><p>Arriving=20Thursday</p><p>Tracking=20ID:=20TBA31=
+8402957316</p><p>Order=20#=20112-4829017-3350941</p></div></body></html>

@@ -1,0 +1,14 @@
+From: "DHL Express" <noreply@dhl.example>
+To: user@example.com
+Subject: Your shipment is out for delivery
+Date: Tue, 24 Nov 2026 11:09:00 +0000
+Message-ID: <fx0087@dhl.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Hello,
+
+Your shipment 4829173650 is out for delivery today between 10:00 and 14:00.
+Tracking number: 4829173650
+

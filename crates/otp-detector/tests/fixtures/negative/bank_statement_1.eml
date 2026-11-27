@@ -1,0 +1,14 @@
+From: "City Bank" <statements@citybank.example>
+To: user@example.com
+Subject: Your November statement is ready
+Date: Tue, 24 Nov 2026 15:25:00 +0000
+Message-ID: <fx0115@citybank.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Your statement for November 2026 is ready.
+Closing balance: $4,820.15
+Account ending 4829
+View it online at https://citybank.example/statements
+

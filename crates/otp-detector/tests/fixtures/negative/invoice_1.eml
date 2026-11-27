@@ -1,0 +1,14 @@
+From: "Acme Billing" <billing@acme.example>
+To: user@example.com
+Subject: Invoice 2026-004817 from Acme
+Date: Tue, 24 Nov 2026 09:19:00 +0000
+Message-ID: <fx0097@acme.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Invoice number: 2026-004817
+Amount due: $1,240.00
+Due date: Dec 15, 2026
+Pay online: https://pay.acme.example/inv/004817
+

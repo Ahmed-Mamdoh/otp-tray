@@ -1,0 +1,30 @@
+From: "Google" <no-reply@accounts.google.com>
+To: user@example.com
+Subject: Google verification code
+Date: Tue, 24 Nov 2026 09:07:00 +0000
+Message-ID: <fx0001@accounts.google.com>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="=_otp_0001_boundary"
+
+This is a multi-part message in MIME format.
+
+--=_otp_0001_boundary
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Google
+
+Verification code
+
+482913
+
+This code expires in 10 minutes. If you did not request it, you can ignore this email.
+
+
+--=_otp_0001_boundary
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+<!DOCTYPE html><html lang="en" dir="ltr"><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;color:#222}</style></head><body><div style="max-width:560px;margin:0 auto"><p>Google</p><p>Verification code</p><p style="font-size:30px;font-weight:bold">482913</p><p>This code expires in 10 minutes.</p></div></body></html>
+
+--=_otp_0001_boundary--

@@ -1,0 +1,15 @@
+From: "Acme" <hello@acme.example>
+To: user@example.com
+Subject: Welcome to Acme
+Date: Tue, 24 Nov 2026 19:17:00 +0000
+Message-ID: <fx0131@acme.example>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: base64
+
+PCFET0NUWVBFIGh0bWw+PGh0bWwgbGFuZz0iZW4iIGRpcj0ibHRyIj48aGVhZD48bWV0YSBjaGFy
+c2V0PSJ1dGYtOCI+PHN0eWxlPmJvZHl7Zm9udC1mYW1pbHk6QXJpYWwsc2Fucy1zZXJpZjtjb2xv
+cjojMjIyfTwvc3R5bGU+PC9oZWFkPjxib2R5PjxkaXYgc3R5bGU9Im1heC13aWR0aDo1NjBweDtt
+YXJnaW46MCBhdXRvIj48aDE+V2VsY29tZSE8L2gxPjxwPllvdXIgYWNjb3VudCBpcyByZWFkeS4g
+WW91ciBtZW1iZXIgbnVtYmVyIGlzIDQ4MjkxNzMuPC9wPjxwPjxhIGhyZWY9Imh0dHBzOi8vYWNt
+ZS5leGFtcGxlL3N0YXJ0Ij5HZXQgc3RhcnRlZDwvYT48L3A+PC9kaXY+PC9ib2R5PjwvaHRtbD4=

@@ -1,0 +1,30 @@
+From: "Notion" <notify@mail.notion.so>
+To: user@example.com
+Subject: Confirm your email address
+Date: Tue, 24 Nov 2026 11:21:00 +0000
+Message-ID: <fx0063@mail.notion.so>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="=_otp_0063_boundary"
+
+This is a multi-part message in MIME format.
+
+--=_otp_0063_boundary
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Verify=20your=20email:=20https://www.notion.so/verifyEmail?token=3Da1b2c3d4=
+e5
+
+--=_otp_0063_boundary
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<!DOCTYPE=20html><html=20lang=3D"en"=20dir=3D"ltr"><head><meta=20charset=3D=
+"utf-8"><style>body{font-family:Arial,sans-serif;color:#222}</style></head>=
+<body><div=20style=3D"max-width:560px;margin:0=20auto"><p>Click=20the=20but=
+ton=20below=20to=20verify=20your=20email=20and=20finish=20setting=20up=20No=
+tion.</p><p><a=20href=3D"https://www.notion.so/verifyEmail?token=3Da1b2c3d4=
+e5">Verify=20email</a></p><p><a=20href=3D"https://www.notion.so/unsubscribe=
+">Unsubscribe</a></p></div></body></html>
+
+--=_otp_0063_boundary--

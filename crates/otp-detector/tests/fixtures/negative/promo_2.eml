@@ -1,0 +1,14 @@
+From: "Pizza Place" <offers@pizza.example>
+To: user@example.com
+Subject: Coupon inside: 50% off this weekend
+Date: Tue, 24 Nov 2026 09:43:00 +0000
+Message-ID: <fx0109@pizza.example>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<!DOCTYPE=20html><html=20lang=3D"en"=20dir=3D"ltr"><head><meta=20charset=3D=
+"utf-8"><style>body{font-family:Arial,sans-serif;color:#222}</style></head>=
+<body><div=20style=3D"max-width:560px;margin:0=20auto"><p>Weekend=20special=
+!</p><p>Coupon=20code=20<b>PIZZA50</b>=20gives=20you=2050%=20off.</p><p>Vou=
+cher=207390214=20valid=20until=20Sunday.</p></div></body></html>

@@ -1,0 +1,13 @@
+From: "Tienda Online" <pedidos@tienda.example>
+To: user@example.com
+Subject: =?utf-8?q?Confirmaci=C3=B3n_de_tu_pedido?=
+Date: Tue, 24 Nov 2026 12:04:00 +0000
+Message-ID: <fx0112@tienda.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Gracias=20por=20tu=20compra.
+N=C3=BAmero=20de=20pedido:=207482910
+Total:=2059,90=20EUR
+Entrega=20estimada:=203=20de=20diciembre.

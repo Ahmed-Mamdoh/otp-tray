@@ -1,0 +1,15 @@
+From: "Cloud Host" <billing@cloudhost.example>
+To: user@example.com
+Subject: Your invoice is available
+Date: Tue, 24 Nov 2026 10:26:00 +0000
+Message-ID: <fx0098@cloudhost.example>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: base64
+
+PCFET0NUWVBFIGh0bWw+PGh0bWwgbGFuZz0iZW4iIGRpcj0ibHRyIj48aGVhZD48bWV0YSBjaGFy
+c2V0PSJ1dGYtOCI+PHN0eWxlPmJvZHl7Zm9udC1mYW1pbHk6QXJpYWwsc2Fucy1zZXJpZjtjb2xv
+cjojMjIyfTwvc3R5bGU+PC9oZWFkPjxib2R5PjxkaXYgc3R5bGU9Im1heC13aWR0aDo1NjBweDtt
+YXJnaW46MCBhdXRvIj48cD5Zb3VyIGludm9pY2UgZm9yIE5vdmVtYmVyIDIwMjYgaXMgcmVhZHku
+PC9wPjxwPkludm9pY2UgSUQ6IElOVi03MDQ4MzkyMTwvcD48cD5Ub3RhbDogJDg2LjUwPC9wPjwv
+ZGl2PjwvYm9keT48L2h0bWw+

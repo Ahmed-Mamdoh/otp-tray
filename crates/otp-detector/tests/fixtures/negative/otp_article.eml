@@ -1,0 +1,13 @@
+From: "Security Blog" <blog@secblog.example>
+To: user@example.com
+Subject: OTP vs passkeys: 7 things to know in 2026
+Date: Tue, 24 Nov 2026 11:45:00 +0000
+Message-ID: <fx0135@secblog.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+
+T25lLXRpbWUgcGFzc3dvcmRzIGFyZSBldmVyeXdoZXJlLCBidXQgYXJlIHRoZXkgc2FmZT8gV2Ug
+dGVzdGVkIDQ4MjkgYWNjb3VudHMuClJlYWQgdGhlIGZ1bGwgc3R1ZHk6IGh0dHBzOi8vc2VjYmxv
+Zy5leGFtcGxlL290cC12cy1wYXNza2V5cwpVbnN1YnNjcmliZTogaHR0cHM6Ly9zZWNibG9nLmV4
+YW1wbGUvdW5zdWJzY3JpYmUK

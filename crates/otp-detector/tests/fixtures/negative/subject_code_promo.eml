@@ -1,0 +1,14 @@
+From: "Fashion Store" <deals@fashion.example>
+To: user@example.com
+Subject: Your code is ready: take 15% off today
+Date: Tue, 24 Nov 2026 15:13:00 +0000
+Message-ID: <fx0139@fashion.example>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<!DOCTYPE=20html><html=20lang=3D"en"=20dir=3D"ltr"><head><meta=20charset=3D=
+"utf-8"><style>body{font-family:Arial,sans-serif;color:#222}</style></head>=
+<body><div=20style=3D"max-width:560px;margin:0=20auto"><p>Your=20discount=
+=20code=20is=20<b>STYLE15</b>.</p><p>Use=20it=20before=20Sunday.=20Order=20=
+4829173=20ships=20free.</p></div></body></html>

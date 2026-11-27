@@ -1,0 +1,14 @@
+From: "Nile Bank" <alerts@nilebank.example>
+To: user@example.com
+Subject: OTP for your card payment
+Date: Tue, 24 Nov 2026 11:45:00 +0000
+Message-ID: <fx0075@nilebank.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Dear Customer,
+
+Use OTP 482913 to authorize a payment of EGP 1,250.00 at ACME STORE on 24-Nov-2026. Valid for 5 minutes.
+Call 19000 if you did not request this.
+

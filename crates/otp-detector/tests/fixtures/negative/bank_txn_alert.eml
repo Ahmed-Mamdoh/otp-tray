@@ -1,0 +1,14 @@
+From: "Metro CU" <alerts@metrocu.example>
+To: user@example.com
+Subject: Card purchase alert
+Date: Tue, 24 Nov 2026 17:39:00 +0000
+Message-ID: <fx0117@metrocu.example>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<!DOCTYPE=20html><html=20lang=3D"en"=20dir=3D"ltr"><head><meta=20charset=3D=
+"utf-8"><style>body{font-family:Arial,sans-serif;color:#222}</style></head>=
+<body><div=20style=3D"max-width:560px;margin:0=20auto"><p>A=20purchase=20of=
+=20$32.40=20was=20made=20at=20CAFE=20LUNA=20with=20your=20card=20ending=207=
+305.</p><p>Available=20balance:=20$1,280.55</p></div></body></html>

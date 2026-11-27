@@ -1,0 +1,13 @@
+From: "Onlineshop" <bestellung@shop.example>
+To: user@example.com
+Subject: Ihre Bestellung ist eingegangen
+Date: Tue, 24 Nov 2026 14:18:00 +0000
+Message-ID: <fx0114@shop.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Vielen=20Dank=20f=C3=BCr=20Ihre=20Bestellung.
+Bestellnummer:=206403918
+Gesamtbetrag:=20129,00=20EUR
+Lieferung=20am=203.=20Dezember.

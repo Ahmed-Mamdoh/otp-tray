@@ -1,0 +1,13 @@
+From: "Hotel Sol" <reservas@hotelsol.example>
+To: user@example.com
+Subject: Your booking at Hotel Sol
+Date: Tue, 24 Nov 2026 17:03:00 +0000
+Message-ID: <fx0129@hotelsol.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Your booking is confirmed.
+Check-in: Dec 5, 2026
+For questions call +34 912 345 678 or WhatsApp 600 123 456.
+

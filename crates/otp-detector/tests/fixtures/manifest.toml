@@ -1,0 +1,719 @@
+# Synthetic corpus. min_confidence = what a correct detector should do.
+
+[[case]]
+file = "positive/google_code.eml"
+expect = "code"
+value = "482913"
+min_confidence = "high"
+
+[[case]]
+file = "positive/apple_code.eml"
+expect = "code"
+value = "715204"
+min_confidence = "high"
+
+[[case]]
+file = "positive/apple_boxes.eml"
+expect = "code"
+value = "308617"
+min_confidence = "high"
+
+[[case]]
+file = "positive/microsoft_code.eml"
+expect = "code"
+value = "629041"
+min_confidence = "high"
+
+[[case]]
+file = "positive/netflix_code.eml"
+expect = "code"
+value = "873520"
+min_confidence = "high"
+
+[[case]]
+file = "positive/amazon_otp.eml"
+expect = "code"
+value = "364821"
+min_confidence = "high"
+
+[[case]]
+file = "positive/paypal_code.eml"
+expect = "code"
+value = "590276"
+min_confidence = "high"
+
+[[case]]
+file = "positive/discord_code.eml"
+expect = "code"
+value = "194706"
+min_confidence = "high"
+
+[[case]]
+file = "positive/github_code.eml"
+expect = "code"
+value = "847261"
+min_confidence = "high"
+
+[[case]]
+file = "positive/slack_code.eml"
+expect = "code"
+value = "538902"
+min_confidence = "high"
+
+[[case]]
+file = "positive/notion_code.eml"
+expect = "code"
+value = "263148"
+min_confidence = "high"
+
+[[case]]
+file = "positive/figma_code.eml"
+expect = "code"
+value = "417386"
+min_confidence = "high"
+
+[[case]]
+file = "positive/stripe_code.eml"
+expect = "code"
+value = "902517"
+min_confidence = "high"
+
+[[case]]
+file = "positive/steam_guard.eml"
+expect = "code"
+value = "Q7W2K"
+min_confidence = "high"
+
+[[case]]
+file = "positive/tiktok_code.eml"
+expect = "code"
+value = "640318"
+min_confidence = "high"
+
+[[case]]
+file = "positive/instagram_code.eml"
+expect = "code"
+value = "271904"
+min_confidence = "high"
+
+[[case]]
+file = "positive/whatsapp_business_code.eml"
+expect = "code"
+value = "805123"
+min_confidence = "high"
+
+[[case]]
+file = "positive/bank_generic_otp.eml"
+expect = "code"
+value = "735092"
+min_confidence = "medium"
+
+[[case]]
+file = "positive/bank_generic_html.eml"
+expect = "code"
+value = "218460"
+min_confidence = "high"
+
+[[case]]
+file = "positive/facebook_code.eml"
+expect = "code"
+value = "593014"
+min_confidence = "high"
+
+[[case]]
+file = "positive/linkedin_boxes.eml"
+expect = "code"
+value = "481926"
+min_confidence = "high"
+
+[[case]]
+file = "positive/uber_code.eml"
+expect = "code"
+value = "3092"
+min_confidence = "high"
+
+[[case]]
+file = "positive/x_code.eml"
+expect = "code"
+value = "7Q3L9D"
+min_confidence = "high"
+
+[[case]]
+file = "positive/dropbox_boxes.eml"
+expect = "code"
+value = "957240"
+min_confidence = "high"
+
+[[case]]
+file = "positive/zoom_code.eml"
+expect = "code"
+value = "126573"
+min_confidence = "high"
+
+[[case]]
+file = "positive/airbnb_code.eml"
+expect = "code"
+value = "340187"
+min_confidence = "high"
+
+[[case]]
+file = "positive/coinbase_code.eml"
+expect = "code"
+value = "784135"
+min_confidence = "high"
+
+[[case]]
+file = "positive/bybit_code.eml"
+expect = "code"
+value = "659802"
+min_confidence = "high"
+
+[[case]]
+file = "positive/binance_code.eml"
+expect = "code"
+value = "216945"
+min_confidence = "high"
+
+[[case]]
+file = "positive/spotify_code.eml"
+expect = "code"
+value = "508231"
+min_confidence = "high"
+
+[[case]]
+file = "positive/twitch_code.eml"
+expect = "code"
+value = "912764"
+min_confidence = "high"
+
+[[case]]
+file = "positive/epic_code.eml"
+expect = "code"
+value = "136079"
+min_confidence = "high"
+
+[[case]]
+file = "positive/ebay_code.eml"
+expect = "code"
+value = "405918"
+min_confidence = "high"
+
+[[case]]
+file = "positive/shopify_code.eml"
+expect = "code"
+value = "872046"
+min_confidence = "high"
+
+[[case]]
+file = "positive/atlassian_code.eml"
+expect = "code"
+value = "745293"
+min_confidence = "high"
+
+[[case]]
+file = "positive/okta_code.eml"
+expect = "code"
+value = "183620"
+min_confidence = "high"
+
+[[case]]
+file = "positive/cloudflare_code.eml"
+expect = "code"
+value = "561409"
+min_confidence = "high"
+
+[[case]]
+file = "positive/openai_code.eml"
+expect = "code"
+value = "370582"
+min_confidence = "high"
+
+[[case]]
+file = "positive/alnum_dash_code.eml"
+expect = "code"
+value = "XK39R7P2"
+min_confidence = "high"
+
+[[case]]
+file = "positive/spaced_code.eml"
+expect = "code"
+value = "482913"
+min_confidence = "high"
+
+[[case]]
+file = "positive/otp_sms_style.eml"
+expect = "code"
+value = "591047"
+min_confidence = "high"
+
+[[case]]
+file = "positive/html_only_plain_sentence.eml"
+expect = "code"
+value = "628405"
+min_confidence = "high"
+
+[[case]]
+file = "positive/quoted_printable_nbsp.eml"
+expect = "code"
+value = "734619"
+min_confidence = "high"
+
+[[case]]
+file = "positive/robinhood_boxes.eml"
+expect = "code"
+value = "391074"
+min_confidence = "high"
+
+[[case]]
+file = "positive/vodafone_eg_ar.eml"
+expect = "code"
+value = "483920"
+min_confidence = "high"
+
+[[case]]
+file = "positive/etisalat_eg_ar_indic.eml"
+expect = "code"
+value = "652038"
+min_confidence = "high"
+
+[[case]]
+file = "positive/stc_ksa_ar.eml"
+expect = "code"
+value = "917305"
+min_confidence = "high"
+
+[[case]]
+file = "positive/banque_misr_ar.eml"
+expect = "code"
+value = "274816"
+min_confidence = "high"
+
+[[case]]
+file = "positive/alrajhi_ksa_ar_indic.eml"
+expect = "code"
+value = "384719"
+min_confidence = "high"
+
+[[case]]
+file = "positive/nbe_ar_html.eml"
+expect = "code"
+value = "590318"
+min_confidence = "high"
+
+[[case]]
+file = "positive/careem_ar_boxes.eml"
+expect = "code"
+value = "841736"
+min_confidence = "high"
+
+[[case]]
+file = "positive/es_banco_codigo.eml"
+expect = "code"
+value = "462085"
+min_confidence = "high"
+
+[[case]]
+file = "positive/es_servicio_html.eml"
+expect = "code"
+value = "170536"
+min_confidence = "high"
+
+[[case]]
+file = "positive/es_tienda_confirmacion.eml"
+expect = "code"
+value = "835274"
+min_confidence = "high"
+
+[[case]]
+file = "positive/fr_banque_code.eml"
+expect = "code"
+value = "305749"
+min_confidence = "high"
+
+[[case]]
+file = "positive/fr_service_html.eml"
+expect = "code"
+value = "918264"
+min_confidence = "high"
+
+[[case]]
+file = "positive/de_bank_code.eml"
+expect = "code"
+value = "547310"
+min_confidence = "high"
+
+[[case]]
+file = "positive/de_shop_html.eml"
+expect = "code"
+value = "290683"
+min_confidence = "high"
+
+[[case]]
+file = "positive/pt_banco_codigo.eml"
+expect = "code"
+value = "726405"
+min_confidence = "high"
+
+[[case]]
+file = "positive/pt_app_html.eml"
+expect = "code"
+value = "861092"
+min_confidence = "high"
+
+[[case]]
+file = "positive/tr_banka_kodu.eml"
+expect = "code"
+value = "358176"
+min_confidence = "high"
+
+[[case]]
+file = "positive/tr_servis_html.eml"
+expect = "code"
+value = "094527"
+min_confidence = "high"
+
+[[case]]
+file = "positive/notion_verify_link.eml"
+expect = "link"
+value = "https://www.notion.so/verifyEmail?token=a1b2c3d4e5"
+min_confidence = "high"
+
+[[case]]
+file = "positive/discord_verify_link.eml"
+expect = "link"
+value = "https://click.discord.com/ls/click?upn=verify-9f8e7d6c"
+min_confidence = "high"
+
+[[case]]
+file = "positive/slack_magic_link.eml"
+expect = "link"
+value = "https://acme-team.slack.com/magic-login/2938475-abcdef"
+min_confidence = "high"
+
+[[case]]
+file = "positive/github_verify_link.eml"
+expect = "link"
+value = "https://github.com/users/octo-user/emails/confirm_verification/abc123"
+min_confidence = "high"
+
+[[case]]
+file = "positive/figma_confirm_link.eml"
+expect = "link"
+value = "https://www.figma.com/confirm_email?token=zz91kq"
+min_confidence = "high"
+
+[[case]]
+file = "positive/shopify_activate_link.eml"
+expect = "link"
+value = "https://accounts.shopify.com/verify?token=k29dd0"
+min_confidence = "high"
+
+[[case]]
+file = "positive/linear_magic_link.eml"
+expect = "link"
+value = "https://linear.app/auth/magic-link?token=r4t5y6"
+min_confidence = "high"
+
+[[case]]
+file = "positive/substack_signin_link.eml"
+expect = "link"
+value = "https://substack.com/account/login?token=q8w9e0"
+min_confidence = "high"
+
+[[case]]
+file = "positive/es_confirmar_link.eml"
+expect = "link"
+value = "https://servicio.example/confirm?t=8a7b6c"
+min_confidence = "high"
+
+[[case]]
+file = "positive/ar_activate_link.eml"
+expect = "link"
+value = "https://learn.example/verify?token=12ab34"
+min_confidence = "high"
+
+[[case]]
+file = "positive/bank_terse_use_number.eml"
+expect = "code"
+value = "604815"
+min_confidence = "medium"
+
+[[case]]
+file = "positive/ar_terse_use_number.eml"
+expect = "code"
+value = "748203"
+min_confidence = "medium"
+
+[[case]]
+file = "positive/bank_otp_with_amount.eml"
+expect = "code"
+value = "482913"
+min_confidence = "high"
+
+[[case]]
+file = "positive/ar_bank_amount.eml"
+expect = "code"
+value = "506182"
+min_confidence = "high"
+
+[[case]]
+file = "positive/fr_boxes.eml"
+expect = "code"
+value = "624097"
+min_confidence = "high"
+
+[[case]]
+file = "positive/layout_table_big_td.eml"
+expect = "code"
+value = "307561"
+min_confidence = "high"
+
+[[case]]
+file = "positive/de_otp_plain.eml"
+expect = "code"
+value = "713049"
+min_confidence = "high"
+
+[[case]]
+file = "positive/tr_otp_plain.eml"
+expect = "code"
+value = "469230"
+min_confidence = "high"
+
+[[case]]
+file = "positive/pt_otp_plain.eml"
+expect = "code"
+value = "932015"
+min_confidence = "high"
+
+[[case]]
+file = "negative/receipt_1.eml"
+expect = "none"
+
+[[case]]
+file = "negative/receipt_2.eml"
+expect = "none"
+
+[[case]]
+file = "negative/receipt_3.eml"
+expect = "none"
+
+[[case]]
+file = "negative/receipt_4.eml"
+expect = "none"
+
+[[case]]
+file = "negative/shipping_1.eml"
+expect = "none"
+
+[[case]]
+file = "negative/shipping_2.eml"
+expect = "none"
+
+[[case]]
+file = "negative/shipping_3.eml"
+expect = "none"
+
+[[case]]
+file = "negative/shipping_4.eml"
+expect = "none"
+
+[[case]]
+file = "negative/newsletter_1.eml"
+expect = "none"
+
+[[case]]
+file = "negative/newsletter_2.eml"
+expect = "none"
+
+[[case]]
+file = "negative/newsletter_3.eml"
+expect = "none"
+
+[[case]]
+file = "negative/newsletter_4.eml"
+expect = "none"
+
+[[case]]
+file = "negative/calendar_1.eml"
+expect = "none"
+
+[[case]]
+file = "negative/calendar_2.eml"
+expect = "none"
+
+[[case]]
+file = "negative/calendar_3.eml"
+expect = "none"
+
+[[case]]
+file = "negative/invoice_1.eml"
+expect = "none"
+
+[[case]]
+file = "negative/invoice_2.eml"
+expect = "none"
+
+[[case]]
+file = "negative/invoice_3.eml"
+expect = "none"
+
+[[case]]
+file = "negative/password_changed_1.eml"
+expect = "none"
+
+[[case]]
+file = "negative/password_changed_2.eml"
+expect = "none"
+
+[[case]]
+file = "negative/password_changed_3.eml"
+expect = "none"
+
+[[case]]
+file = "negative/signin_alert_1.eml"
+expect = "none"
+
+[[case]]
+file = "negative/signin_alert_2.eml"
+expect = "none"
+
+[[case]]
+file = "negative/signin_alert_3.eml"
+expect = "none"
+
+[[case]]
+file = "negative/signin_alert_4.eml"
+expect = "none"
+
+[[case]]
+file = "negative/signin_alert_5.eml"
+expect = "none"
+
+[[case]]
+file = "negative/promo_1.eml"
+expect = "none"
+
+[[case]]
+file = "negative/promo_2.eml"
+expect = "none"
+
+[[case]]
+file = "negative/promo_3.eml"
+expect = "none"
+
+[[case]]
+file = "negative/order_confirm_1.eml"
+expect = "none"
+
+[[case]]
+file = "negative/order_confirm_2.eml"
+expect = "none"
+
+[[case]]
+file = "negative/order_confirm_3.eml"
+expect = "none"
+
+[[case]]
+file = "negative/order_confirm_4.eml"
+expect = "none"
+
+[[case]]
+file = "negative/bank_statement_1.eml"
+expect = "none"
+
+[[case]]
+file = "negative/bank_statement_2.eml"
+expect = "none"
+
+[[case]]
+file = "negative/bank_txn_alert.eml"
+expect = "none"
+
+[[case]]
+file = "negative/appointment_1.eml"
+expect = "none"
+
+[[case]]
+file = "negative/appointment_2.eml"
+expect = "none"
+
+[[case]]
+file = "negative/support_ticket.eml"
+expect = "none"
+
+[[case]]
+file = "negative/security_notice_no_code.eml"
+expect = "none"
+
+[[case]]
+file = "negative/verify_complete.eml"
+expect = "none"
+
+[[case]]
+file = "negative/marketing_verify_word.eml"
+expect = "none"
+
+[[case]]
+file = "negative/promo_signin_offer.eml"
+expect = "none"
+
+[[case]]
+file = "negative/ar_newsletter.eml"
+expect = "none"
+
+[[case]]
+file = "negative/de_newsletter.eml"
+expect = "none"
+
+[[case]]
+file = "negative/tr_kampanya.eml"
+expect = "none"
+
+[[case]]
+file = "negative/pt_fatura.eml"
+expect = "none"
+
+[[case]]
+file = "negative/phone_number_mail.eml"
+expect = "none"
+
+[[case]]
+file = "negative/github_pr_notice.eml"
+expect = "none"
+
+[[case]]
+file = "negative/welcome_mail.eml"
+expect = "none"
+
+[[case]]
+file = "negative/verify_transaction.eml"
+expect = "none"
+
+[[case]]
+file = "negative/security_case_id.eml"
+expect = "none"
+
+[[case]]
+file = "negative/two_factor_enabled.eml"
+expect = "none"
+
+[[case]]
+file = "negative/otp_article.eml"
+expect = "none"
+
+[[case]]
+file = "negative/teams_meeting.eml"
+expect = "none"
+
+[[case]]
+file = "negative/job_alert.eml"
+expect = "none"
+
+[[case]]
+file = "negative/tr_dogrulama_news.eml"
+expect = "none"
+
+[[case]]
+file = "negative/subject_code_promo.eml"
+expect = "none"

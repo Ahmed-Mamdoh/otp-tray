@@ -1,0 +1,16 @@
+From: "Stripe" <receipts@stripe.com>
+To: user@example.com
+Subject: Your receipt from Acme Inc. #2841-7730
+Date: Tue, 24 Nov 2026 18:34:00 +0000
+Message-ID: <fx0082@stripe.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Receipt from Acme Inc.
+Amount paid: $49.00
+Date paid: Nov 12, 2026
+Receipt number: 2841-7730
+
+Thank you for your business.
+

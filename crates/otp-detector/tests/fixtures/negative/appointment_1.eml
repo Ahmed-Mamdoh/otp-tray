@@ -1,0 +1,13 @@
+From: "City Clinic" <reminders@clinic.example>
+To: user@example.com
+Subject: Appointment reminder
+Date: Tue, 24 Nov 2026 18:46:00 +0000
+Message-ID: <fx0118@clinic.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Reminder: you have an appointment on Dec 2, 2026 at 10:30.
+To reschedule call 800 555 0148.
+Booking reference 482917
+
