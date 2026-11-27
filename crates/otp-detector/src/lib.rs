@@ -1,10 +1,11 @@
-//! Pure detection of email verification codes. No I/O.
+//! Pure detection of email verification codes (and links as a fallback). No I/O.
 //!
 //! Precision over recall: copying a wrong number is the worst failure, so
 //! every rule here prefers `Medium` or `None` over a doubtful `High`.
 
 mod code;
 mod keywords;
+mod link;
 mod parse;
 
 pub use parse::parse_rfc822;
@@ -39,7 +40,8 @@ pub struct Detection {
     pub confidence: Confidence,
 }
 
-/// Finds the verification code in `email`, if it is a verification email.
+/// Finds the verification code in `email`, else a verification link, if it
+/// is a verification email.
 pub fn detect(email: &OwnedEmail) -> Option<Detection> {
     let body = parse::Body::new(email.text.as_deref(), email.html.as_deref());
     let score = keywords::score_body(email, &body);
@@ -47,7 +49,14 @@ pub fn detect(email: &OwnedEmail) -> Option<Detection> {
         return None;
     }
     let candidates = code::candidates(&body);
-    let top = candidates.first()?;
+    let Some(top) = candidates.first() else {
+        let (url, confidence) = link::find(email, score)?;
+        return Some(Detection {
+            kind: DetectionKind::Link(url),
+            sender: sender_name(email),
+            confidence,
+        });
+    };
     let clear_winner = match candidates.get(1) {
         None => true,
         Some(next) => top.score >= 2 * next.score,

@@ -60,7 +60,7 @@ fn digit(n: u32) -> Option<char> {
 /// and the cap bounds the work on huge mails.
 const MAX_INPUT: usize = 256 * 1024;
 
-fn capped(s: &str) -> &str {
+pub(crate) fn capped(s: &str) -> &str {
     let mut end = s.len().min(MAX_INPUT);
     while !s.is_char_boundary(end) {
         end -= 1;
@@ -327,7 +327,7 @@ const ENTITIES: &[(&str, &str)] = &[
 ];
 
 /// Decodes numeric and common named character references.
-fn decode_entities(s: &str) -> Cow<'_, str> {
+pub(crate) fn decode_entities(s: &str) -> Cow<'_, str> {
     if !s.contains('&') {
         return Cow::Borrowed(s);
     }

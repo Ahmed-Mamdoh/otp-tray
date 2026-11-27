@@ -183,7 +183,7 @@ fn is_arabic(c: char) -> bool {
 /// Verification score: distinct keywords in the subject weigh 3, in the
 /// first 600 characters of the body 1; a no-reply style sender adds 1.
 /// Promotional phrases subtract with the same weights.
-#[cfg_attr(not(test), allow(dead_code, reason = "link.rs (Task 4) calls it"))]
+#[cfg(test)]
 pub(crate) fn score(email: &OwnedEmail) -> u32 {
     score_body(
         email,
