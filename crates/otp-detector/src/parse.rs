@@ -56,16 +56,45 @@ fn digit(n: u32) -> Option<char> {
     char::from_digit(n, 10)
 }
 
-/// The normalized body used for keyword scoring: the rendered HTML when it
-/// has text, else the plain-text part.
-pub(crate) fn body_text(email: &OwnedEmail) -> String {
-    if let Some(html) = email.html.as_deref() {
-        let rendered = render_html(html);
-        if !rendered.text.trim().is_empty() {
-            return rendered.text;
+/// Input beyond this many bytes per body is ignored: codes sit near the top,
+/// and the cap bounds the work on huge mails.
+const MAX_INPUT: usize = 256 * 1024;
+
+fn capped(s: &str) -> &str {
+    let mut end = s.len().min(MAX_INPUT);
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
+/// Both bodies, capped, normalized and (for HTML) rendered once.
+#[derive(Debug, Default)]
+pub(crate) struct Body {
+    pub html: Option<Rendered>,
+    pub text: Option<Rendered>,
+}
+
+impl Body {
+    pub(crate) fn new(text: Option<&str>, html: Option<&str>) -> Self {
+        Body {
+            html: html.map(|h| render_html(capped(h))),
+            text: text.map(|t| Rendered {
+                text: normalize(capped(t)),
+                ..Rendered::default()
+            }),
         }
     }
-    email.text.as_deref().map(normalize).unwrap_or_default()
+
+    /// The text used for keyword scoring: the rendered HTML when it has
+    /// text, else the plain-text part.
+    pub(crate) fn scoring_text(&self) -> &str {
+        let html = self.html.as_ref().map(|r| r.text.as_str());
+        match html.filter(|t| !t.trim().is_empty()) {
+            Some(t) => t,
+            None => self.text.as_ref().map_or("", |r| r.text.as_str()),
+        }
+    }
 }
 
 /// HTML rendered to normalized text. Ranges and positions are byte offsets
@@ -73,7 +102,8 @@ pub(crate) fn body_text(email: &OwnedEmail) -> String {
 #[derive(Debug, Default)]
 pub(crate) struct Rendered {
     pub text: String,
-    /// Text inside `<b>`, `<strong>`, or a font size of at least 20px.
+    /// Text inside `<b>`, `<strong>`, or a font size of at least 20px:
+    /// the outermost such ranges, sorted and disjoint.
     pub emphasis: Vec<Range<usize>>,
     /// Position of the digit of each `<td>`/`<span>`/`<div>` whose whole
     /// text is one digit, in document order.
@@ -98,7 +128,25 @@ pub(crate) fn render_html(html: &str) -> Rendered {
     for handle in dom.children() {
         walk(*handle, parser, &mut out, 0);
     }
+    // Elements nest or are disjoint, so the outermost ranges cover the rest.
+    out.emphasis
+        .sort_by_key(|e| (e.start, std::cmp::Reverse(e.end)));
+    let mut outermost: Vec<Range<usize>> = Vec::new();
+    for e in out.emphasis.drain(..) {
+        if outermost.last().is_none_or(|o| e.start >= o.end) {
+            outermost.push(e);
+        }
+    }
+    out.emphasis = outermost;
     out
+}
+
+impl Rendered {
+    /// Whether `r` lies inside one emphasized range.
+    pub(crate) fn emphasized(&self, r: &Range<usize>) -> bool {
+        let i = self.emphasis.partition_point(|e| e.start <= r.start);
+        i > 0 && r.end <= self.emphasis[i - 1].end
+    }
 }
 
 fn walk(handle: NodeHandle, parser: &Parser, out: &mut Rendered, depth: usize) {

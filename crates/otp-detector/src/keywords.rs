@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::OwnedEmail;
-use crate::parse::{body_text, normalize};
+use crate::parse::{Body, normalize};
 
 const EN: &[&str] = &[
     "verification code",
@@ -138,34 +138,18 @@ const PROMO: &[&str] = &[
 ];
 
 /// Words that mark the number next to them as a code (proximity ranking).
-const CODE_WORDS: &[&str] = &[
-    "code",
-    "codes",
-    "otp",
-    "pin",
-    "passcode",
-    "password",
-    "código",
-    "codigo",
-    "kod",
-    "kodu",
-    "senha",
-    "contraseña",
-    "passwort",
-    "şifre",
-    "رمز",
-    "كود",
-    "الرمز",
-    "الكود",
-];
+/// Also the anchor a number needs before it can be auto-copied.
+const CODE_WORDS: &str = "code|codes|otp|pin|passcode|password|código|codigo|kod|kodu|kodunuz|\
+    senha|contraseña|passwort|şifre|bestätigungscode|verifizierungscode|sicherheitscode|\
+    anmeldecode|einmalcode|einmalpasswort|رمز|كود|الرمز|الكود";
 
 const SENDER_HINTS: &[&str] = &["no-reply", "noreply", "security", "account", "verify"];
 
-pub(crate) static VERIFY_RE: LazyLock<Regex> =
+static VERIFY_RE: LazyLock<Regex> =
     LazyLock::new(|| phrase_regex([EN, AR, ES, FR, DE, PT, TR].concat()));
 static PROMO_RE: LazyLock<Regex> = LazyLock::new(|| phrase_regex(PROMO.to_vec()));
 pub(crate) static CODE_WORD_RE: LazyLock<Regex> =
-    LazyLock::new(|| phrase_regex(CODE_WORDS.to_vec()));
+    LazyLock::new(|| phrase_regex(CODE_WORDS.split('|').collect()));
 
 /// Case-insensitive alternation, longest phrase first so overlapping
 /// phrases count once. Latin phrases get word boundaries; Arabic ones do
@@ -199,9 +183,18 @@ fn is_arabic(c: char) -> bool {
 /// Verification score: distinct keywords in the subject weigh 3, in the
 /// first 600 characters of the body 1; a no-reply style sender adds 1.
 /// Promotional phrases subtract with the same weights.
+#[cfg_attr(not(test), allow(dead_code, reason = "link.rs (Task 4) calls it"))]
 pub(crate) fn score(email: &OwnedEmail) -> u32 {
+    score_body(
+        email,
+        &Body::new(email.text.as_deref(), email.html.as_deref()),
+    )
+}
+
+/// [`score`] with the bodies already rendered.
+pub(crate) fn score_body(email: &OwnedEmail, body: &Body) -> u32 {
     let subject = normalize(&email.subject);
-    let head: String = body_text(email).chars().take(600).collect();
+    let head: String = body.scoring_text().chars().take(600).collect();
     let positive = 3 * distinct(&VERIFY_RE, &subject)
         + distinct(&VERIFY_RE, &head)
         + sender_bonus(&email.from_addr);

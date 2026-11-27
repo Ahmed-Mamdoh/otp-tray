@@ -41,17 +41,20 @@ pub struct Detection {
 
 /// Finds the verification code in `email`, if it is a verification email.
 pub fn detect(email: &OwnedEmail) -> Option<Detection> {
-    let score = keywords::score(email);
+    let body = parse::Body::new(email.text.as_deref(), email.html.as_deref());
+    let score = keywords::score_body(email, &body);
     if score < 2 {
         return None;
     }
-    let candidates = code::candidates(email.text.as_deref(), email.html.as_deref());
+    let candidates = code::candidates(&body);
     let top = candidates.first()?;
     let clear_winner = match candidates.get(1) {
         None => true,
         Some(next) => top.score >= 2 * next.score,
     };
-    let confidence = if score >= 3 && clear_winner {
+    // High also needs the number itself vouched for (code word, emphasis,
+    // digit boxes): a keyword-heavy mail with a stray number stays Medium.
+    let confidence = if score >= 3 && clear_winner && top.evidence {
         Confidence::High
     } else {
         Confidence::Medium

@@ -1,19 +1,26 @@
 //! Code candidates: extraction, rejection of look-alike numbers, ranking.
+//!
+//! Every lookup against context spans is a binary search over sorted,
+//! disjoint spans with a bounded distance, so the work stays linear.
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::keywords::{CODE_WORD_RE, VERIFY_RE, phrase_regex};
-use crate::parse::{Rendered, normalize, render_html};
+use crate::keywords::{CODE_WORD_RE, phrase_regex};
+use crate::parse::{Body, Rendered};
 
-/// A surviving code candidate. Higher `score` ranks first.
+/// A surviving code candidate. Higher `score` ranks first. `evidence` means
+/// it sits right next to a code word, or is emphasized or boxed: only such
+/// a candidate may be auto-copied.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Candidate {
     pub value: String,
     pub score: u32,
     pub start: usize,
+    pub evidence: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -40,7 +47,10 @@ fn words(list: &str) -> Regex {
 }
 
 static RUN_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[0-9]+(?:[ \-][0-9]+)*").unwrap());
-static ALNUM_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b[A-Z0-9]{6,8}\b").unwrap());
+static ALNUM_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b[A-Z0-9]{2,8}(?:-[A-Z0-9]{2,8})?\b").unwrap());
+static YEAR_TAG_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(?:[A-Z]+(?:19|20)[0-9]{2}|(?:19|20)[0-9]{2}[A-Z]+)$").unwrap());
 static PHONE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\+?\(?[0-9](?:\)?[ .\-]?\(?[0-9])*").unwrap());
 static LINK_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -53,12 +63,21 @@ static FOOTER_RE: LazyLock<Regex> = LazyLock::new(|| {
          newsletter abmelden|cancelar inscrição|descadastrar|abonelikten çık",
     )
 });
+/// Order phrases that reject any number within 25 chars.
 static ORDER_RE: LazyLock<Regex> = LazyLock::new(|| {
     words(
-        "order|invoice|receipt|tracking|#|№|رقم الطلب|رقم الفاتورة|فاتورة|número de pedido|\
-         número do pedido|tu pedido|su pedido|seu pedido|commande|facture|bestellung|\
-         bestellnummer|rechnung|factura|fatura|sipariş",
+        "order number|order no|order id|order #|your order|invoice|receipt|tracking|№|\
+         رقم الطلب|رقم الفاتورة|فاتورة|número de pedido|número do pedido|tu pedido|su pedido|\
+         seu pedido|votre commande|numéro de commande|bestellnummer|ihre bestellung|\
+         deine bestellung|rechnung|factura|facture|fatura|siparişiniz|sipariş numarası",
     )
+});
+/// A bare order-like word directly before the number ("Order #48291").
+static ORDER_TIGHT_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:\b(?:order|invoice|ticket|case|ref|reference|pedido|commande|bestellung|sipariş)|طلب)\s*(?:#|№|no\.?|nr\.?|number|num\.?|id)?\s*[:.]?\s*$",
+    )
+    .unwrap()
 });
 static PHONE_WORD_RE: LazyLock<Regex> = LazyLock::new(|| {
     words("call|tel|tel.|fax|whatsapp|hotline|telefon|teléfono|téléphone|telefone|اتصل|هاتف")
@@ -81,23 +100,19 @@ static DATE_RE: LazyLock<Regex> = LazyLock::new(|| {
 const CURRENCY_SYMBOLS: &[&str] = &["$", "€", "£", "¥", "₹", "₺", "﷼", "ج.م", "ر.س", "د.إ"];
 /// Lowercase currency codes and names; must not touch another letter.
 const CURRENCY_WORDS: &str = "egp sar usd eur gbp aed جنيه ريال دولار";
+/// Max chars between a code word and the number for it to count as evidence.
+const ANCHOR: usize = 24;
 
 /// Ranked, de-duplicated candidates. The rendered HTML is used when it
 /// yields any; otherwise the plain-text body.
-pub(crate) fn candidates(text: Option<&str>, html: Option<&str>) -> Vec<Candidate> {
-    if let Some(html) = html {
-        let found = from_rendered(&render_html(html));
+pub(crate) fn candidates(body: &Body) -> Vec<Candidate> {
+    if let Some(html) = &body.html {
+        let found = from_rendered(html);
         if !found.is_empty() {
             return found;
         }
     }
-    text.map(|t| {
-        from_rendered(&Rendered {
-            text: normalize(t),
-            ..Rendered::default()
-        })
-    })
-    .unwrap_or_default()
+    body.text.as_ref().map(from_rendered).unwrap_or_default()
 }
 
 fn from_rendered(r: &Rendered) -> Vec<Candidate> {
@@ -107,37 +122,44 @@ fn from_rendered(r: &Rendered) -> Vec<Candidate> {
     numeric_runs(text, &mut raw);
     alnum_tokens(text, &mut raw);
     digit_boxes(r, &mut raw);
-    let context = Context::new(text);
-    raw.retain(|c| c.range.end <= cutoff && !context.rejects(text, c));
+    let ctx = Context::new(text, cutoff);
+    raw.retain(|c| c.range.end <= cutoff && !ctx.rejects(text, c));
+    raw.sort_by_key(|c| c.range.start);
 
     let mut scores: Vec<u32> = raw.iter().map(|c| base_score(r, c)).collect();
-    let anchors = VERIFY_RE
-        .find_iter(&text[..cutoff])
-        .chain(CODE_WORD_RE.find_iter(&text[..cutoff]));
-    for anchor in anchors {
-        let nearest = raw
-            .iter()
-            .enumerate()
-            .map(|(i, c)| (gap(text, &anchor.range(), &c.range), i))
-            .filter(|(d, _)| *d <= 40)
+    for anchor in &ctx.code_words {
+        // Only the few candidates around the anchor can be the nearest.
+        let i = raw.partition_point(|c| c.range.start < anchor.end);
+        let nearest = (i.saturating_sub(2)..(i + 2).min(raw.len()))
+            .filter_map(|j| gap(text, anchor, &raw[j].range, 40).map(|d| (d, j)))
             .min();
-        if let Some((_, i)) = nearest {
-            scores[i] += 2;
+        if let Some((_, j)) = nearest {
+            scores[j] += 2;
         }
     }
 
     let mut out: Vec<Candidate> = Vec::new();
+    let mut seen: HashMap<String, usize> = HashMap::new();
     for (c, score) in raw.into_iter().zip(scores) {
-        match out.iter_mut().find(|o| o.value == c.value) {
-            Some(o) => {
+        let evidence = c.kind == Kind::Boxes
+            || r.emphasized(&c.range)
+            || near(text, &ctx.code_words, &c.range, ANCHOR);
+        match seen.get(&c.value) {
+            Some(&i) => {
+                let o = &mut out[i];
                 o.score = o.score.max(score);
-                o.start = o.start.min(c.range.start);
+                o.evidence |= evidence;
             }
-            None => out.push(Candidate {
-                value: c.value,
-                score,
-                start: c.range.start,
-            }),
+            None => {
+                seen.insert(c.value.clone(), out.len());
+                let start = c.range.start;
+                out.push(Candidate {
+                    value: c.value,
+                    score,
+                    start,
+                    evidence,
+                });
+            }
         }
     }
     out.sort_by(|a, b| b.score.cmp(&a.score).then(a.start.cmp(&b.start)));
@@ -204,13 +226,24 @@ fn glued(text: &str, start: usize, end: usize) -> bool {
         || id(a1, a2)
 }
 
-/// `[A-Z0-9]{6,8}` with at least one digit and one letter, not part of a
-/// longer identifier, path or address.
+/// `[A-Z0-9]{6,8}`, possibly split by one dash into balanced halves
+/// ("AB12-CD"), with at least
+/// one digit and one letter, not part of a longer identifier, path or
+/// address.
 fn alnum_tokens(text: &str, out: &mut Vec<Raw>) {
     let id_char = |c: char| "-./_=@&?#%+".contains(c);
     for m in ALNUM_RE.find_iter(text) {
-        let s = m.as_str();
-        if !s.chars().any(|c| c.is_ascii_digit()) || !s.chars().any(|c| c.is_ascii_uppercase()) {
+        let value: String = m.as_str().chars().filter(|&c| c != '-').collect();
+        // Dashed halves are balanced ("AB12-CD"), unlike "ID-482913".
+        let balanced = m
+            .as_str()
+            .split_once('-')
+            .is_none_or(|(x, y)| x.len().abs_diff(y.len()) <= 2);
+        if !balanced
+            || !(6..=8).contains(&value.len())
+            || !value.chars().any(|c| c.is_ascii_digit())
+            || !value.chars().any(|c| c.is_ascii_uppercase())
+        {
             continue;
         }
         let before = text[..m.start()].chars().next_back();
@@ -221,7 +254,7 @@ fn alnum_tokens(text: &str, out: &mut Vec<Raw>) {
         {
             continue;
         }
-        out.push(Raw::new(s.to_string(), m.range(), Kind::Alnum));
+        out.push(Raw::new(value, m.range(), Kind::Alnum));
     }
 }
 
@@ -244,8 +277,9 @@ fn digit_boxes(r: &Rendered, out: &mut Vec<Raw>) {
     }
 }
 
-/// Spans of look-alike context, found once per body.
+/// Sorted, disjoint spans of context, found once per body.
 struct Context {
+    code_words: Vec<Range<usize>>,
     phones: Vec<Range<usize>>,
     phone_words: Vec<Range<usize>>,
     dates: Vec<Range<usize>>,
@@ -254,7 +288,7 @@ struct Context {
 }
 
 impl Context {
-    fn new(text: &str) -> Self {
+    fn new(text: &str, cutoff: usize) -> Self {
         let spans = |re: &Regex| re.find_iter(text).map(|m| m.range()).collect();
         let phones = PHONE_RE
             .find_iter(text)
@@ -265,6 +299,10 @@ impl Context {
             .map(|m| m.range())
             .collect();
         Context {
+            code_words: CODE_WORD_RE
+                .find_iter(&text[..cutoff])
+                .map(|m| m.range())
+                .collect(),
             phones,
             phone_words: spans(&PHONE_WORD_RE),
             dates: spans(&DATE_RE),
@@ -273,36 +311,40 @@ impl Context {
         }
     }
 
-    /// Year near a date word, price, phone number, order number, or a
-    /// number inside a link or address.
+    /// Years, prices, phone numbers, order numbers, and numbers inside a
+    /// link or address.
     fn rejects(&self, text: &str, c: &Raw) -> bool {
         let r = &c.range;
-        let overlaps = |s: &Range<usize>| s.start < r.end && r.start < s.end;
-        let near =
-            |spans: &[Range<usize>], max: usize| spans.iter().any(|s| gap(text, s, r) <= max);
-        let phone_word = self
-            .phone_words
-            .iter()
-            .any(|s| s.end <= r.start && gap(text, s, r) <= 12);
-        let year = c.kind != Kind::Alnum
-            && c.value.len() == 4
-            && (c.value.starts_with("19") || c.value.starts_with("20"))
-            && near(&self.dates, 20);
-        year || phone_word
-            || self.phones.iter().any(overlaps)
-            || self.links.iter().any(overlaps)
-            || near(&self.orders, 25)
+        let is_year = |v: &str| v.len() == 4 && (v.starts_with("19") || v.starts_with("20"));
+        let year = match c.kind {
+            // A bare year is only kept when a code word vouches for it.
+            Kind::Numeric | Kind::Boxes => {
+                is_year(&c.value)
+                    && (near(text, &self.dates, r, 20) || !near(text, &self.code_words, r, ANCHOR))
+            }
+            Kind::Alnum => YEAR_TAG_RE.is_match(&c.value),
+        };
+        year || near_before(text, &self.phone_words, r, 12)
+            || overlaps(&self.phones, r)
+            || overlaps(&self.links, r)
+            || near(text, &self.orders, r, 25)
+            || ORDER_TIGHT_RE.is_match(prefix(text, r.start, 40))
             || next_to_currency(text, r)
     }
 }
 
-fn next_to_currency(text: &str, range: &Range<usize>) -> bool {
-    let lo = text[..range.start]
+/// Up to `max_chars` chars of `text` ending at byte `end`.
+fn prefix(text: &str, end: usize, max_chars: usize) -> &str {
+    let lo = text[..end]
         .char_indices()
         .rev()
-        .nth(15)
+        .nth(max_chars - 1)
         .map_or(0, |(i, _)| i);
-    let before = text[lo..range.start].trim_end().to_lowercase();
+    &text[lo..end]
+}
+
+fn next_to_currency(text: &str, range: &Range<usize>) -> bool {
+    let before = prefix(text, range.start, 16).trim_end().to_lowercase();
     let after: String = text[range.end..].chars().take(16).collect();
     let after = after.trim_start().to_lowercase();
     let letter = |c: Option<char>| c.is_some_and(char::is_alphabetic);
@@ -317,35 +359,64 @@ fn next_to_currency(text: &str, range: &Range<usize>) -> bool {
 
 fn base_score(r: &Rendered, c: &Raw) -> u32 {
     let mut score = 1;
-    if r.emphasis
-        .iter()
-        .any(|e| e.start <= c.range.start && c.range.end <= e.end)
-    {
+    if r.emphasized(&c.range) {
         score += 2;
     }
     if c.kind == Kind::Boxes {
         score += 3;
-    } else {
-        let line_start = r.text[..c.range.start].rfind('\n').map_or(0, |i| i + 1);
-        let line_end = r.text[c.range.end..]
-            .find('\n')
-            .map_or(r.text.len(), |i| c.range.end + i);
-        if r.text[line_start..line_end].trim() == &r.text[c.range.clone()] {
-            score += 1;
-        }
+    } else if own_line(&r.text, &c.range) {
+        score += 1;
     }
     score
 }
 
-/// Characters between two spans; 0 when they overlap.
-fn gap(text: &str, a: &Range<usize>, b: &Range<usize>) -> usize {
-    if a.end <= b.start {
-        text[a.end..b.start].chars().count()
+/// Whether only spaces separate the span from the line breaks around it.
+fn own_line(text: &str, r: &Range<usize>) -> bool {
+    let blank = [' ', '\t', '\r'];
+    let before = text[..r.start].trim_end_matches(blank);
+    let after = text[r.end..].trim_start_matches(blank);
+    (before.is_empty() || before.ends_with('\n')) && (after.is_empty() || after.starts_with('\n'))
+}
+
+/// Chars between two spans (0 when they overlap), or `None` beyond `max`.
+fn gap(text: &str, a: &Range<usize>, b: &Range<usize>, max: usize) -> Option<usize> {
+    let (lo, hi) = if a.end <= b.start {
+        (a.end, b.start)
     } else if b.end <= a.start {
-        text[b.end..a.start].chars().count()
+        (b.end, a.start)
     } else {
-        0
+        return Some(0);
+    };
+    // A char is at most 4 bytes, so a wider byte gap is over `max` chars.
+    if hi - lo > 4 * max {
+        return None;
     }
+    let chars = text[lo..hi].chars().count();
+    (chars <= max).then_some(chars)
+}
+
+/// Whether a span in sorted, disjoint `spans` is within `max` chars of `r`.
+fn near(text: &str, spans: &[Range<usize>], r: &Range<usize>, max: usize) -> bool {
+    let reach = 4 * max;
+    let first = spans.partition_point(|s| s.end + reach < r.start);
+    spans[first..]
+        .iter()
+        .take_while(|s| s.start <= r.end + reach)
+        .any(|s| gap(text, s, r, max).is_some())
+}
+
+/// [`near`], counting only spans that end before `r` starts.
+fn near_before(text: &str, spans: &[Range<usize>], r: &Range<usize>, max: usize) -> bool {
+    let first = spans.partition_point(|s| s.end + 4 * max < r.start);
+    spans[first..]
+        .iter()
+        .take_while(|s| s.end <= r.start)
+        .any(|s| gap(text, s, r, max).is_some())
+}
+
+fn overlaps(spans: &[Range<usize>], r: &Range<usize>) -> bool {
+    let i = spans.partition_point(|s| s.end <= r.start);
+    spans.get(i).is_some_and(|s| s.start < r.end)
 }
 
 #[cfg(test)]
@@ -353,10 +424,14 @@ mod tests {
     use super::*;
 
     fn values(text: &str) -> Vec<String> {
-        candidates(Some(text), None)
+        candidates(&Body::new(Some(text), None))
             .into_iter()
             .map(|c| c.value)
             .collect()
+    }
+
+    fn html_candidates(html: &str) -> Vec<Candidate> {
+        candidates(&Body::new(None, Some(html)))
     }
 
     #[test]
@@ -366,26 +441,42 @@ mod tests {
         assert_eq!(values("Code: 4829-1374"), ["48291374"]);
         assert_eq!(values("Code: 48 29 13"), ["482913"]);
         assert_eq!(values("Use AB12CD now"), ["AB12CD"]);
+        assert_eq!(values("Use AB12-CD now"), ["AB12CD"]);
     }
 
     #[test]
     fn rejects_look_alikes() {
         assert!(values("Total $4829 or 4829 USD or EGP 5000").is_empty());
-        assert!(values("Order 48291 shipped").is_empty());
+        assert!(values("Order 48291 shipped. Order #55120. Order no. 77310").is_empty());
+        assert!(values("Your order is on its way: 48291").is_empty());
         assert!(values("Call +20 100 123 4567 or 0100 123 4567").is_empty());
         assert!(values("Call us: 0800 1234").is_empty());
         assert!(values("On 12 March 2026 we updated").is_empty());
         assert!(values("Paid 1234.56 on 27/11/2026 at 10:30").is_empty());
         assert!(values("See https://x.com/v/482913 or a482913@x.com").is_empty());
-        assert!(values("Dated 2026-11-27, ref KEY12-AB34CD").is_empty());
+        assert!(values("Dated 2026-11-27, ref KEY12-AB34CD, key AB12-CD34-EF56").is_empty());
         assert!(values("Hi\nUnsubscribe here. Code 482913").is_empty());
         assert!(values("Account ID-482913 or 482913_x").is_empty());
+        assert!(values("Sent 2026. Promo MAY2026 or 2026SALE").is_empty());
+    }
+
+    #[test]
+    fn keeps_anchored_year_shaped_code() {
+        assert_eq!(values("Your code is 2047"), ["2047"]);
+    }
+
+    #[test]
+    fn evidence_needs_code_word_or_emphasis() {
+        let found = |t: &str| candidates(&Body::new(Some(t), None))[0].evidence;
+        assert!(found("Your code is 482913"));
+        assert!(!found("We saw a sign-in near 1234 Main St"));
+        assert!(html_candidates("<p>Enter <b>482913</b></p>")[0].evidence);
     }
 
     #[test]
     fn ranks_emphasis_and_keyword_proximity() {
-        let html = "<p>Ticket 5521 opened.</p><p>Your code is</p><p><b>482913</b></p>";
-        let found = candidates(None, Some(html));
+        let found =
+            html_candidates("<p>Room 5521 booked.</p><p>Your code is</p><p><b>482913</b></p>");
         assert_eq!(found[0].value, "482913");
         assert!(found[0].score >= 2 * found[1].score);
     }
@@ -393,13 +484,21 @@ mod tests {
     #[test]
     fn digit_boxes_need_four_to_eight() {
         let html = |n: usize| "<td>7</td>".repeat(n);
-        assert_eq!(candidates(None, Some(&html(6)))[0].value, "777777");
-        assert!(candidates(None, Some(&html(3))).is_empty());
-        assert!(candidates(None, Some(&html(9))).is_empty());
+        assert_eq!(html_candidates(&html(6))[0].value, "777777");
+        assert!(html_candidates(&html(3)).is_empty());
+        assert!(html_candidates(&html(9)).is_empty());
     }
 
     #[test]
     fn duplicates_merge() {
         assert_eq!(values("Code 482913. Again: 482913"), ["482913"]);
+    }
+
+    #[test]
+    fn gap_is_bounded_and_counts_chars() {
+        let text = "ab   ٤٤cd";
+        assert_eq!(gap(text, &(0..2), &(9..11), 10), Some(5));
+        assert_eq!(gap(text, &(0..2), &(9..11), 4), None);
+        assert_eq!(gap(text, &(0..4), &(2..6), 0), Some(0));
     }
 }

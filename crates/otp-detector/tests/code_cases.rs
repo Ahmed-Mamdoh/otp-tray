@@ -174,3 +174,109 @@ fn parsed_html_email_end_to_end() {
     assert_eq!(d.confidence, Confidence::High);
     assert_eq!(d.sender, "Acme");
 }
+
+fn confidence_of(e: &OwnedEmail) -> Option<Confidence> {
+    detect(e).map(|d| d.confidence)
+}
+
+#[test]
+fn dashed_alnum_joined() {
+    let e = email(
+        "hello@figma.com",
+        "Sign in to Figma",
+        Some("Your code: AB12-CD"),
+        None,
+    );
+    let d = detect(&e).expect("detection");
+    assert_eq!(d.kind, code("AB12CD"));
+}
+
+#[test]
+fn address_number_not_high() {
+    let e = email(
+        "hello@example.com",
+        "New sign-in to your account",
+        Some("We noticed a new sign-in near 1234 Main St."),
+        None,
+    );
+    assert_ne!(confidence_of(&e), Some(Confidence::High));
+}
+
+#[test]
+fn points_not_high() {
+    let e = email(
+        "hello@example.com",
+        "New sign-in to your account",
+        Some("Welcome back! You now have 2500 points."),
+        None,
+    );
+    assert_ne!(confidence_of(&e), Some(Confidence::High));
+}
+
+#[test]
+fn bare_year_not_high() {
+    let e = email(
+        "hello@example.com",
+        "Verify your email",
+        Some("Verify. Sent 2026"),
+        None,
+    );
+    assert_ne!(confidence_of(&e), Some(Confidence::High));
+}
+
+#[test]
+fn alnum_with_year_rejected() {
+    let e = email(
+        "hello@example.com",
+        "Sign in to Shop",
+        Some("Sign in with code MAY2026"),
+        None,
+    );
+    assert_eq!(detect(&e), None);
+}
+
+#[test]
+fn in_order_to_keeps_code() {
+    let e = email(
+        "hello@example.com",
+        "Your verification code",
+        Some("In order to sign in, enter 482913"),
+        None,
+    );
+    let d = detect(&e).expect("detection");
+    assert_eq!(d.kind, code("482913"));
+}
+
+#[test]
+fn hash_code_kept() {
+    let e = email(
+        "hello@example.com",
+        "Your verification code",
+        Some("Code #482913"),
+        None,
+    );
+    let d = detect(&e).expect("detection");
+    assert_eq!(d.kind, code("482913"));
+    assert_eq!(d.confidence, Confidence::High);
+}
+
+#[test]
+fn large_html_is_fast() {
+    let row = "<tr><td>Order 4821</td><td>May 2026</td><td><b>7731</b></td>\
+               <td>call 0800 1234</td><td>AB12CD 5521 9034</td><td>4</td><td>8</td></tr>";
+    let mut html = String::from("<table>");
+    while html.len() < 1_000_000 {
+        html.push_str(row);
+    }
+    html.push_str("</table>");
+    let e = email(
+        "no-reply@example.com",
+        "Your verification code",
+        None,
+        Some(&html),
+    );
+    let start = std::time::Instant::now();
+    let _ = detect(&e);
+    let elapsed = start.elapsed();
+    assert!(elapsed.as_secs_f64() < 2.0, "detect took {elapsed:?}");
+}
