@@ -1,5 +1,6 @@
 pub mod secrets;
 pub mod settings;
+pub mod watcher;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
