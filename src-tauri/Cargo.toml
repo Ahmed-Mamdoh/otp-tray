@@ -17,7 +17,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon", "image-ico"] }
 tauri-plugin-opener = "2"
 keyring = { version = "3", features = ["windows-native"] }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -34,6 +34,12 @@ tracing = "0.1.44"
 futures-util = "0.3.34"
 socket2 = "0.6.5"
 otp-detector = { path = "../crates/otp-detector" }
+tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-positioner = { version = "2", features = ["tray-icon"] }
+tracing-subscriber = "0.3.23"
+tracing-appender = "0.2.5"
 
 [dev-dependencies]
 tempfile = "3.27.0"
