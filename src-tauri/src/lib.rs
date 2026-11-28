@@ -1,4 +1,6 @@
+pub mod actions;
 pub mod clipboard_win;
+pub mod history;
 pub mod secrets;
 pub mod settings;
 pub mod watcher;

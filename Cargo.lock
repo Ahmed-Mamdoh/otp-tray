@@ -2666,6 +2666,7 @@ dependencies = [
  "async-trait",
  "futures-util",
  "keyring",
+ "otp-detector",
  "rustls",
  "serde",
  "serde_json",
