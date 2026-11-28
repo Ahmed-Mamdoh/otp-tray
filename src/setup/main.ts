@@ -339,6 +339,15 @@ function renderSettings() {
 
   const footer = el("div", "footer");
   const versionEl = el("span", undefined, T.version(version));
+  let install: HTMLButtonElement | null = null;
+  // Back to the idle "Check for updates" state; drops any install button.
+  const resetCheck = () => {
+    install?.remove();
+    install = null;
+    check.textContent = T.checkUpdates;
+    check.disabled = false;
+  };
+  const resetSoon = () => setTimeout(resetCheck, 4000);
   const check = btn(T.checkUpdates, "link", () => {
     check.disabled = true;
     check.textContent = T.checking;
@@ -347,29 +356,35 @@ function renderSettings() {
       .then((v) => {
         if (v === null) {
           check.textContent = T.upToDate;
-          setTimeout(() => {
-            check.textContent = T.checkUpdates;
-            check.disabled = false;
-          }, 4000);
+          resetSoon();
           return;
         }
         check.textContent = T.updateAvailable(v);
-        const install = btn(T.installRestart, "link", () => {
-          install.disabled = true;
-          install.textContent = T.updating;
-          ipc.installUpdate().catch(() => {
-            install.textContent = T.updateFailed;
-            install.disabled = false;
-          });
+        const button = btn(T.installRestart, "link", () => {
+          button.disabled = true;
+          button.textContent = T.updating;
+          ipc.installUpdate().then(
+            (installed) => {
+              // The app restarts on success; `false` means nothing was left
+              // to install (already up to date).
+              if (installed) return;
+              install?.remove();
+              install = null;
+              check.textContent = T.upToDate;
+              resetSoon();
+            },
+            () => {
+              button.textContent = T.installFailed;
+              resetSoon();
+            },
+          );
         });
-        footer.append(install);
+        install = button;
+        footer.append(button);
       })
       .catch(() => {
         check.textContent = T.updateFailed;
-        setTimeout(() => {
-          check.textContent = T.checkUpdates;
-          check.disabled = false;
-        }, 4000);
+        resetSoon();
       });
   });
   footer.append(versionEl, check);

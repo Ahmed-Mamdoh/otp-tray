@@ -455,14 +455,16 @@ pub async fn check_for_updates(app: AppHandle) -> Result<Option<String>, String>
     Ok(update.map(|u| u.version))
 }
 
-/// Downloads and installs the available update, then relaunches. Only called
-/// after the user confirms in the settings window.
+/// Downloads and installs the available update, then relaunches (so `true`
+/// is never seen by the UI). Returns `false` when the re-check finds nothing
+/// to install, i.e. the app is already up to date. Only called after the user
+/// confirms in the settings window.
 #[tauri::command]
-pub async fn install_update(app: AppHandle) -> Result<(), String> {
+pub async fn install_update(app: AppHandle) -> Result<bool, String> {
     use tauri_plugin_updater::UpdaterExt;
     let updater = app.updater().map_err(|e| e.to_string())?;
     let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
-        return Ok(());
+        return Ok(false);
     };
     update
         .download_and_install(|_, _| {}, || {})

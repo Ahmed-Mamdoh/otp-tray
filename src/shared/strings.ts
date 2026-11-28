@@ -115,6 +115,7 @@ export const T = {
   updateAvailable: (v: string) => `Version ${v} is available`,
   installRestart: "Install and restart",
   updateFailed: "Could not check for updates",
+  installFailed: "Couldn't install the update. Try again later.",
   saveFailed: "Could not save that",
   genericError: "Something went wrong",
   badPort: "Port must be between 1 and 65535",

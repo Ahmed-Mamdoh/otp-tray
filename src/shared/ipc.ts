@@ -74,7 +74,7 @@ export const openAppPasswordPage = (provider: ProviderId) =>
   invoke<void>("open_app_password_page", { provider });
 export const appVersion = () => invoke<string>("app_version");
 export const checkForUpdates = () => invoke<string | null>("check_for_updates");
-export const installUpdate = () => invoke<void>("install_update");
+export const installUpdate = () => invoke<boolean>("install_update");
 
 export const onHistoryUpdated = (cb: () => void): Promise<UnlistenFn> =>
   listen("history-updated", () => cb());
