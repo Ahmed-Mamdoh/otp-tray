@@ -27,6 +27,16 @@ type Stream = TlsStream<TcpStream>;
 const NET_TIMEOUT: Duration = Duration::from_secs(30);
 /// Limit for fetching message bodies.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(120);
+/// Largest part of a message the watcher downloads. The text and html parts
+/// sit before any attachment in practice and mail-parser copes with a
+/// truncated message, so a huge attachment never gets pulled.
+const MAX_BODY_BYTES: u32 = 512 * 1024;
+
+/// FETCH items for the body step. `BODY.PEEK` never sets `\Seen`.
+fn body_fetch_query() -> String {
+    format!("(UID INTERNALDATE BODY.PEEK[]<0.{MAX_BODY_BYTES}>)")
+}
+
 /// TCP keepalive: first probe after this much silence...
 const KEEPALIVE_IDLE: Duration = Duration::from_secs(30);
 /// ...then one probe this often until the peer answers or the OS gives up.
@@ -294,7 +304,7 @@ impl MailSession for ImapSession {
     }
 
     /// Two steps: `(UID INTERNALDATE)` for everything above `uid`, then
-    /// `(UID INTERNALDATE BODY.PEEK[])` only for messages young enough to
+    /// `(UID INTERNALDATE BODY.PEEK[]<0.524288>)` only for messages young enough to
     /// be delivered. Older ones come back with an empty body (they are
     /// filtered out by the watcher anyway). Never sets `\Seen`.
     async fn fetch_since(&mut self, uid: u32) -> Result<Vec<(u32, i64, Vec<u8>)>, ImapErr> {
@@ -326,8 +336,9 @@ impl MailSession for ImapSession {
         }
 
         let set = young.join(",");
+        let query = body_fetch_query();
         let bodies = timed(FETCH_TIMEOUT, async {
-            s.uid_fetch(&set, "(UID INTERNALDATE BODY.PEEK[])")
+            s.uid_fetch(&set, &query)
                 .await?
                 .try_collect::<Vec<_>>()
                 .await
@@ -377,6 +388,13 @@ impl MailSession for ImapSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn body_fetch_is_a_peek_capped_at_512_kib() {
+        let q = body_fetch_query();
+        assert!(q.contains("BODY.PEEK[]<0.524288>"), "{q}");
+        assert!(!q.contains("BODY["), "never a non-peek fetch: {q}");
+    }
 
     #[test]
     fn gmail_imap_disabled_is_protocol_error() {
