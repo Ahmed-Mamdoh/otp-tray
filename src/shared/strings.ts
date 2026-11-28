@@ -112,6 +112,8 @@ export const T = {
   checkUpdates: "Check for updates",
   checking: "Checking…",
   upToDate: "You're up to date",
+  updateAvailable: (v: string) => `Version ${v} is available`,
+  installRestart: "Install and restart",
   updateFailed: "Could not check for updates",
   saveFailed: "Could not save that",
   genericError: "Something went wrong",

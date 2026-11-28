@@ -325,6 +325,7 @@ pub fn run() {
             commands::open_app_password_page,
             commands::app_version,
             commands::check_for_updates,
+            commands::install_update,
         ])
         .setup(setup)
         .build(tauri::generate_context!())

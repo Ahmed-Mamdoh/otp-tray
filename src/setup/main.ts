@@ -344,13 +344,28 @@ function renderSettings() {
     check.textContent = T.checking;
     ipc
       .checkForUpdates()
-      .then((r) => {
-        check.textContent = r === "updating" ? T.updating : T.upToDate;
+      .then((v) => {
+        if (v === null) {
+          check.textContent = T.upToDate;
+          setTimeout(() => {
+            check.textContent = T.checkUpdates;
+            check.disabled = false;
+          }, 4000);
+          return;
+        }
+        check.textContent = T.updateAvailable(v);
+        const install = btn(T.installRestart, "link", () => {
+          install.disabled = true;
+          install.textContent = T.updating;
+          ipc.installUpdate().catch(() => {
+            install.textContent = T.updateFailed;
+            install.disabled = false;
+          });
+        });
+        footer.append(install);
       })
       .catch(() => {
         check.textContent = T.updateFailed;
-      })
-      .finally(() => {
         setTimeout(() => {
           check.textContent = T.checkUpdates;
           check.disabled = false;
