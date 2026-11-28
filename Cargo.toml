@@ -7,5 +7,24 @@ resolver = "2"
 codegen-units = 1
 lto = true
 opt-level = 3
-panic = "abort"
+# unwind (not abort): the pipeline catches a detector panic per message so one
+# hostile mail cannot take the whole app down.
+panic = "unwind"
 strip = true
+
+# Detector tests run thousands of parses; optimizing just the parsing
+# dependencies keeps `cargo test` fast without touching our own debug info.
+[profile.dev.package.mail-parser]
+opt-level = 3
+[profile.dev.package.regex]
+opt-level = 3
+[profile.dev.package.regex-automata]
+opt-level = 3
+[profile.dev.package.regex-syntax]
+opt-level = 3
+[profile.dev.package.aho-corasick]
+opt-level = 3
+[profile.dev.package.memchr]
+opt-level = 3
+[profile.dev.package.tl]
+opt-level = 3
