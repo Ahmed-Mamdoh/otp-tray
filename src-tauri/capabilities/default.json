@@ -7,7 +7,6 @@
     "setup"
   ],
   "permissions": [
-    "core:default",
     "core:event:default"
   ]
 }

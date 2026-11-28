@@ -73,9 +73,14 @@ pub fn resolve_action(action_id: &str, item_id: Option<u64>) -> Option<ToastActi
     }
 }
 
-/// Only https links are ever handed to the opener.
+/// Only https links are ever handed to the opener (scheme match is
+/// case-insensitive: `HTTPS://` is fine, `http://` is not).
 pub fn is_openable_link(kind: &str, value: &str) -> bool {
-    kind == "link" && value.starts_with("https://")
+    const SCHEME: &str = "https://";
+    kind == "link"
+        && value
+            .get(..SCHEME.len())
+            .is_some_and(|p| p.eq_ignore_ascii_case(SCHEME))
 }
 
 /// Item id carried by the notification: the `item_id` extra, else its id.
@@ -260,6 +265,11 @@ mod tests {
     #[test]
     fn only_https_links_open() {
         assert!(is_openable_link("link", "https://a.example/v"));
+        assert!(is_openable_link("link", "HTTPS://A.EXAMPLE/v"));
+        assert!(is_openable_link("link", "HttpS://a.example/v"));
+        assert!(!is_openable_link("link", "https:/a.example"));
+        assert!(!is_openable_link("link", "https"));
+        assert!(!is_openable_link("link", "\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}"));
         assert!(!is_openable_link("link", "http://a.example/v"));
         assert!(!is_openable_link("code", "https://a.example/v"));
         assert!(!is_openable_link(

@@ -241,7 +241,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let settings = Arc::new(RwLock::new(loaded));
 
     // The click handler must exist before the first toast is shown.
-    notify::init(&handle)?;
+    // A failure only costs the toast buttons: keep the app running.
+    if let Err(e) = notify::init(&handle) {
+        tracing::warn!(error = %e, "notification setup failed; toasts will have no buttons");
+    }
 
     let on_history = {
         let h = handle.clone();
