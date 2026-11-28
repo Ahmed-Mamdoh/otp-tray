@@ -339,9 +339,24 @@ function renderSettings() {
 
   const footer = el("div", "footer");
   const versionEl = el("span", undefined, T.version(version));
-  const check = btn(T.checkUpdates, "link");
-  check.disabled = true;
-  check.title = T.comingSoon;
+  const check = btn(T.checkUpdates, "link", () => {
+    check.disabled = true;
+    check.textContent = T.checking;
+    ipc
+      .checkForUpdates()
+      .then((r) => {
+        check.textContent = r === "updating" ? T.updating : T.upToDate;
+      })
+      .catch(() => {
+        check.textContent = T.updateFailed;
+      })
+      .finally(() => {
+        setTimeout(() => {
+          check.textContent = T.checkUpdates;
+          check.disabled = false;
+        }, 4000);
+      });
+  });
   footer.append(versionEl, check);
   app.append(footer);
 }

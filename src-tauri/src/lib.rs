@@ -303,6 +303,7 @@ pub fn run() {
             None,
         ))
         .plugin(tauri_plugin_positioner::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
@@ -323,6 +324,7 @@ pub fn run() {
             commands::update_settings,
             commands::open_app_password_page,
             commands::app_version,
+            commands::check_for_updates,
         ])
         .setup(setup)
         .build(tauri::generate_context!())
