@@ -5,7 +5,8 @@ use crate::clipboard_win::Clipboard;
 use crate::history::{History, HistoryItem};
 use crate::settings::Settings;
 use crate::watcher::FolderKind;
-use otp_detector::{Confidence, DetectionKind, detect, parse_rfc822};
+use otp_detector::{Confidence, Detection, DetectionKind, detect, parse_rfc822};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -30,6 +31,38 @@ pub struct Pipeline<C: Clipboard + 'static, N: Notifier> {
     paused_until: Arc<Mutex<Option<Instant>>>,
     next_id: AtomicU64,
     on_history: Arc<dyn Fn() + Send + Sync>,
+}
+
+/// Longest sender display name kept for notifications and the flyout.
+const MAX_SENDER_CHARS: usize = 64;
+
+/// Cuts an over-long display name to 64 characters, ending in an ellipsis.
+pub fn truncate_sender(s: &str) -> String {
+    if s.chars().count() <= MAX_SENDER_CHARS {
+        return s.to_string();
+    }
+    let mut out: String = s.chars().take(MAX_SENDER_CHARS - 1).collect();
+    out.push('\u{2026}');
+    out
+}
+
+/// Parse + detect on a blocking thread. A panic inside the detector drops
+/// that one message (logged without any content) instead of the app.
+async fn detect_blocking(raw: &[u8]) -> Option<Detection> {
+    let raw = raw.to_vec();
+    let joined = tokio::task::spawn_blocking(move || {
+        catch_unwind(AssertUnwindSafe(|| {
+            parse_rfc822(&raw).and_then(|email| detect(&email))
+        }))
+    })
+    .await;
+    match joined {
+        Ok(Ok(det)) => det,
+        _ => {
+            tracing::error!("detector panicked");
+            None
+        }
+    }
 }
 
 impl<C: Clipboard + 'static, N: Notifier> Pipeline<C, N> {
@@ -86,10 +119,7 @@ impl<C: Clipboard + 'static, N: Notifier> Pipeline<C, N> {
         if self.is_paused() {
             return;
         }
-        let Some(email) = parse_rfc822(raw) else {
-            return;
-        };
-        let Some(det) = detect(&email) else {
+        let Some(det) = detect_blocking(raw).await else {
             return;
         };
         let from_spam = folder == FolderKind::Junk;
@@ -122,7 +152,7 @@ impl<C: Clipboard + 'static, N: Notifier> Pipeline<C, N> {
             id,
             kind: kind.to_string(),
             value,
-            sender: det.sender,
+            sender: truncate_sender(&det.sender),
             at_unix,
             from_spam,
             auto_copied,
@@ -155,7 +185,8 @@ impl<C: Clipboard + 'static, N: Notifier> Pipeline<C, N> {
         });
     }
 
-    /// Re-copy any history item. Links get no auto-clear.
+    /// Re-copy any history item. Codes get the same auto-clear as a fresh
+    /// auto-copy (when `clear_clipboard_after_secs` is set); links get none.
     pub async fn copy_item(&self, id: u64) -> bool {
         let Some(item) = self
             .history
@@ -165,12 +196,20 @@ impl<C: Clipboard + 'static, N: Notifier> Pipeline<C, N> {
         else {
             return false;
         };
-        let allow_history = self
-            .settings
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .allow_clipboard_history;
-        self.set_secret_blocking(item.value, allow_history).await
+        let (clear_after, allow_history) = {
+            let s = self.settings.read().unwrap_or_else(|e| e.into_inner());
+            (s.clear_clipboard_after_secs, s.allow_clipboard_history)
+        };
+        let copied = self
+            .set_secret_blocking(item.value.clone(), allow_history)
+            .await;
+        if copied
+            && item.kind == "code"
+            && let Some(secs) = clear_after
+        {
+            self.schedule_clear(item.value, secs);
+        }
+        copied
     }
 }
 
@@ -393,6 +432,55 @@ mod tests {
         let items = p.history().lock().unwrap().items();
         assert!(items[1].from_spam);
         assert!(!items[0].from_spam);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn copy_item_code_schedules_clear() {
+        let (p, cb, _, _) = setup();
+        // Medium confidence: not auto-copied, so nothing is scheduled yet.
+        p.handle(FolderKind::Inbox, MEDIUM).await;
+        assert!(cb.sets.lock().unwrap().is_empty());
+        assert!(p.copy_item(1).await);
+        let code = cb.get_text().unwrap();
+        tokio::time::sleep(Duration::from_secs(119)).await;
+        assert!(cb.clear_calls.lock().unwrap().is_empty());
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        wait_for_clear(&cb).await;
+        assert_eq!(*cb.clear_calls.lock().unwrap(), vec![(code, true)]);
+        assert_eq!(cb.get_text(), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn copy_item_code_respects_clear_setting() {
+        let (p, cb, _, _) = setup();
+        p.settings.write().unwrap().clear_clipboard_after_secs = None;
+        p.handle(FolderKind::Inbox, MEDIUM).await;
+        assert!(p.copy_item(1).await);
+        tokio::time::sleep(Duration::from_secs(300)).await;
+        assert!(cb.clear_calls.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn long_sender_is_truncated_to_64_chars() {
+        assert_eq!(truncate_sender("Netflix"), "Netflix");
+        let t = truncate_sender(&"A".repeat(200));
+        assert_eq!(t.chars().count(), 64);
+        assert!(t.ends_with('\u{2026}'));
+        let exact = "B".repeat(64);
+        assert_eq!(truncate_sender(&exact), exact);
+        // Multi-byte characters are cut on char boundaries.
+        assert_eq!(truncate_sender(&"\u{627}".repeat(100)).chars().count(), 64);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn pipeline_stores_truncated_sender() {
+        let (p, _, n, _) = setup();
+        let long = "N".repeat(150);
+        let raw = String::from_utf8_lossy(HIGH).replacen("\"Google\"", &format!("\"{long}\""), 1);
+        p.handle(FolderKind::Inbox, raw.as_bytes()).await;
+        let items = p.history().lock().unwrap().items();
+        assert_eq!(items[0].sender.chars().count(), 64);
+        assert_eq!(n.shown.lock().unwrap()[0].1.sender.chars().count(), 64);
     }
 
     #[tokio::test(start_paused = true)]
