@@ -74,11 +74,60 @@ pub fn mica_available() -> bool {
     mica_supported(windows_build())
 }
 
+/// Gap kept between the flyout and the work-area edges, in logical pixels.
+const EDGE_MARGIN: f64 = 12.0;
+
+/// Moves a window rectangle (`pos`, `size`) fully inside `area` (`area_pos`,
+/// `area_size`), keeping `margin` from each edge when there is room. All values
+/// are physical pixels.
+pub fn clamp_into_area(
+    pos: (i32, i32),
+    size: (u32, u32),
+    area_pos: (i32, i32),
+    area_size: (u32, u32),
+    margin: i32,
+) -> (i32, i32) {
+    let axis = |p: i32, len: u32, start: i32, avail: u32| -> i32 {
+        let (len, avail) = (i64::from(len), i64::from(avail));
+        let (p, start, margin) = (i64::from(p), i64::from(start), i64::from(margin));
+        let lo = start + margin;
+        let hi = start + avail - margin - len;
+        // Too big to fit with margins: pin to the start edge.
+        let v = if hi < lo { start } else { p.clamp(lo, hi) };
+        v as i32
+    };
+    (
+        axis(pos.0, size.0, area_pos.0, area_size.0),
+        axis(pos.1, size.1, area_pos.1, area_size.1),
+    )
+}
+
 fn place(w: &WebviewWindow) {
     // TrayBottomRight needs a tray event seen first; a launch via the single
     // instance hook has none, so fall back to the screen corner.
     if w.move_window(Position::TrayBottomRight).is_err() {
         let _ = w.move_window(Position::BottomRight);
+    }
+    // The positioner anchors the window's left edge at the tray icon and does
+    // not keep it on screen, so an icon near the clock pushes the flyout past
+    // the right edge. Pull it back inside the monitor's work area (which also
+    // excludes the taskbar).
+    let (Ok(pos), Ok(size), Ok(Some(monitor))) =
+        (w.outer_position(), w.outer_size(), w.current_monitor())
+    else {
+        return;
+    };
+    let area = monitor.work_area();
+    let margin = (EDGE_MARGIN * monitor.scale_factor()).round() as i32;
+    let (x, y) = clamp_into_area(
+        (pos.x, pos.y),
+        (size.width, size.height),
+        (area.position.x, area.position.y),
+        (area.size.width, area.size.height),
+        margin,
+    );
+    if (x, y) != (pos.x, pos.y) {
+        let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
     }
 }
 
@@ -215,6 +264,37 @@ mod tests {
         assert!(is_blur_toggle(Some(t0), t0 + Duration::from_millis(50)));
         assert!(!is_blur_toggle(Some(t0), t0 + Duration::from_secs(2)));
         assert!(!is_blur_toggle(None, t0));
+    }
+
+    #[test]
+    fn flyout_is_pulled_back_inside_the_work_area() {
+        // 1920x1040 work area (taskbar below), 540x360 window, 18 px margin.
+        let area = ((0, 0), (1920, 1040));
+        // Anchored at a tray icon near the clock: past the right edge.
+        assert_eq!(
+            clamp_into_area((1700, 680), (540, 360), area.0, area.1, 18),
+            (1362, 662)
+        );
+        // Already inside: unchanged.
+        assert_eq!(
+            clamp_into_area((800, 400), (540, 360), area.0, area.1, 18),
+            (800, 400)
+        );
+        // Below the work area (over the taskbar): lifted above it.
+        assert_eq!(
+            clamp_into_area((1000, 1050), (540, 360), area.0, area.1, 18),
+            (1000, 662)
+        );
+        // Second monitor to the left with negative coordinates.
+        assert_eq!(
+            clamp_into_area((-100, 500), (540, 360), (-1920, 0), (1920, 1040), 18),
+            (-558, 500)
+        );
+        // Window larger than the area: pinned to the start edge.
+        assert_eq!(
+            clamp_into_area((50, 50), (4000, 360), area.0, area.1, 18),
+            (0, 50)
+        );
     }
 
     #[test]
