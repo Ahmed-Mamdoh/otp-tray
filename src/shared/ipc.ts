@@ -47,11 +47,14 @@ export interface AccountConfig {
   port: number;
 }
 
+export type ThemePref = "system" | "light" | "dark";
+
 export interface Settings {
   accounts: AccountConfig[];
   start_with_windows: boolean;
   clear_clipboard_after_secs: number | null;
   allow_clipboard_history: boolean;
+  theme: ThemePref;
 }
 
 export interface NewAccount {
@@ -78,5 +81,7 @@ export const installUpdate = () => invoke<boolean>("install_update");
 
 export const onHistoryUpdated = (cb: () => void): Promise<UnlistenFn> =>
   listen("history-updated", () => cb());
+export const onSettingsUpdated = (cb: () => void): Promise<UnlistenFn> =>
+  listen("settings-updated", () => cb());
 export const onStatusUpdated = (cb: () => void): Promise<UnlistenFn> =>
   listen("status-updated", () => cb());

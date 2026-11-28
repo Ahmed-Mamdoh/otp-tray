@@ -45,6 +45,26 @@ pub struct AccountConfig {
     pub port: u16,
 }
 
+/// Window colour mode. `System` follows the Windows light/dark setting.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemePref {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemePref {
+    pub fn to_tauri(self) -> Option<tauri::Theme> {
+        match self {
+            ThemePref::System => None,
+            ThemePref::Light => Some(tauri::Theme::Light),
+            ThemePref::Dark => Some(tauri::Theme::Dark),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Settings {
@@ -52,6 +72,7 @@ pub struct Settings {
     pub start_with_windows: bool,
     pub clear_clipboard_after_secs: Option<u64>,
     pub allow_clipboard_history: bool,
+    pub theme: ThemePref,
 }
 
 impl Default for Settings {
@@ -61,6 +82,7 @@ impl Default for Settings {
             start_with_windows: true,
             clear_clipboard_after_secs: Some(120),
             allow_clipboard_history: false,
+            theme: ThemePref::System,
         }
     }
 }
@@ -106,6 +128,17 @@ mod tests {
         assert!(s.start_with_windows);
         assert_eq!(s.clear_clipboard_after_secs, Some(120));
         assert!(!s.allow_clipboard_history);
+        assert_eq!(s.theme, ThemePref::System);
+    }
+
+    #[test]
+    fn theme_is_lowercase_and_optional_in_old_files() {
+        let old: Settings = serde_json::from_str(r#"{"start_with_windows":false}"#).unwrap();
+        assert_eq!(old.theme, ThemePref::System);
+        let dark: Settings = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
+        assert_eq!(dark.theme, ThemePref::Dark);
+        assert_eq!(ThemePref::Dark.to_tauri(), Some(tauri::Theme::Dark));
+        assert_eq!(ThemePref::System.to_tauri(), None);
     }
 
     #[test]
@@ -151,6 +184,7 @@ mod tests {
             start_with_windows: false,
             clear_clipboard_after_secs: None,
             allow_clipboard_history: true,
+            theme: ThemePref::Light,
         }
     }
 

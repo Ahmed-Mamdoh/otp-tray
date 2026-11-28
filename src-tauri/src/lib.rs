@@ -237,6 +237,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     let loaded = settings::load(&dir);
     apply_autostart(&handle, loaded.start_with_windows);
+    handle.set_theme(loaded.theme.to_tauri());
     let accounts = loaded.accounts.clone();
     let settings = Arc::new(RwLock::new(loaded));
 

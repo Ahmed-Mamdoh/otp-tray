@@ -418,8 +418,11 @@ pub fn update_settings(
     s: Settings,
 ) -> Result<(), String> {
     let mut autostart_changed = false;
+    let mut theme_changed = false;
     apply_and_save(&state.settings, &state.data_dir, |cur| {
         autostart_changed = cur.start_with_windows != s.start_with_windows;
+        theme_changed = cur.theme != s.theme;
+        cur.theme = s.theme;
         cur.start_with_windows = s.start_with_windows;
         cur.clear_clipboard_after_secs = s.clear_clipboard_after_secs;
         cur.allow_clipboard_history = s.allow_clipboard_history;
@@ -427,6 +430,10 @@ pub fn update_settings(
     })?;
     if autostart_changed {
         crate::apply_autostart(&app, s.start_with_windows);
+    }
+    if theme_changed {
+        app.set_theme(s.theme.to_tauri());
+        let _ = app.emit("settings-updated", ());
     }
     Ok(())
 }

@@ -6,8 +6,10 @@ use tauri::window::Effect;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 pub const LABEL: &str = "setup";
-const WIDTH: f64 = 520.0;
-const HEIGHT: f64 = 620.0;
+const WIDTH: f64 = 560.0;
+const HEIGHT: f64 = 700.0;
+const MIN_WIDTH: f64 = 460.0;
+const MIN_HEIGHT: f64 = 520.0;
 
 /// Opens the setup window, or brings the existing one to the front. Runs off
 /// the caller's thread: creating a window from a tray handler can deadlock.
@@ -25,9 +27,10 @@ fn open_now(app: &AppHandle) {
     }
     let mica = crate::flyout::mica_available();
     let mut b = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("setup.html".into()))
-        .title("otp-tray setup")
+        .title("otp-tray")
         .inner_size(WIDTH, HEIGHT)
-        .resizable(false)
+        .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
+        .resizable(true)
         .maximizable(false)
         .center()
         .focused(true);

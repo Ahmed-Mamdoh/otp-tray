@@ -1,23 +1,42 @@
-/* Shared design tokens. Light and dark follow Windows via color-scheme. */
+/* Shared design tokens, modelled on Windows 11 (Fluent) values.
+   Light and dark follow `color-scheme`, which the theme setting overrides. */
 :root {
   color-scheme: light dark;
 
   --accent: #0067c0;
+  --on-accent: #ffffff;
+  --radius-sm: 4px;
   --radius: 8px;
   --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
 
-  /* Opaque surfaces (Windows 10 and before Mica is confirmed). */
+  /* Opaque surfaces (Windows 10, or before Mica is confirmed). */
   --surface: light-dark(#f3f3f3, #202020);
-  --surface-raised: light-dark(#ffffff, #2b2b2b);
-  --surface-hover: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 6%));
-  --border: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 10%));
-  --text: light-dark(#1b1b1b, #ffffff);
-  --text-muted: light-dark(#5d5d5d, #c5c5c5);
+  /* Cards and controls sit on the surface. */
+  --card: light-dark(#fbfbfb, #2b2b2b);
+  --card-hover: light-dark(#f6f6f6, #323232);
+  --card-stroke: light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 22%));
+  --control: light-dark(#ffffff, rgb(255 255 255 / 6%));
+  --control-hover: light-dark(#f9f9f9, rgb(255 255 255 / 8.5%));
+  --control-stroke: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 7%));
+  --control-stroke-bottom: light-dark(rgb(0 0 0 / 16%), rgb(255 255 255 / 9%));
+  --subtle-hover: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 6%));
+  --subtle-press: light-dark(rgb(0 0 0 / 2.5%), rgb(255 255 255 / 4%));
+  --divider: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 8%));
+  --border: var(--card-stroke);
+
+  --text: light-dark(rgb(0 0 0 / 90%), #ffffff);
+  --text-muted: light-dark(rgb(0 0 0 / 61%), rgb(255 255 255 / 79%));
+  --text-faint: light-dark(rgb(0 0 0 / 45%), rgb(255 255 255 / 54%));
   --ok: light-dark(#0f7b0f, #6ccb5f);
   --warn: light-dark(#9d5d00, #fce100);
-  --on-accent: #ffffff;
+  --danger: light-dark(#c42b1c, #ff99a4);
+  --warn-bg: light-dark(#fff4ce, #433519);
+  --danger-bg: light-dark(#fde7e9, #442726);
+
+  --shadow-flyout: 0 8px 16px rgb(0 0 0 / 14%);
+  --ease: cubic-bezier(0, 0, 0, 1);
 }
 
 @supports (color: AccentColor) {
@@ -29,12 +48,202 @@
 
 /* With Mica behind the window the surfaces become see-through tints. */
 :root[data-mica="true"] {
-  --surface: light-dark(rgb(243 243 243 / 55%), rgb(32 32 32 / 55%));
-  --surface-raised: light-dark(rgb(255 255 255 / 60%), rgb(255 255 255 / 6%));
+  --surface: light-dark(rgb(243 243 243 / 40%), rgb(32 32 32 / 40%));
+  --card: light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 5%));
+  --card-hover: light-dark(rgb(249 249 249 / 70%), rgb(255 255 255 / 8%));
 }
 
 @media (prefers-contrast: more) {
   :root {
-    --border: CanvasText;
+    --card-stroke: CanvasText;
+    --control-stroke: CanvasText;
+    --divider: CanvasText;
+  }
+}
+
+/* Shared controls */
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+  border-radius: var(--radius-sm);
+}
+
+svg {
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Standard button */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 32px;
+  padding-inline: 12px;
+  border: 1px solid var(--control-stroke);
+  border-block-end-color: var(--control-stroke-bottom);
+  border-radius: var(--radius-sm);
+  background: var(--control);
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--control-hover);
+}
+
+.btn:active:not(:disabled) {
+  color: var(--text-muted);
+}
+
+.btn.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.1);
+}
+
+.btn.primary:active:not(:disabled) {
+  color: var(--on-accent);
+  filter: brightness(0.92);
+}
+
+/* Icon-only, borderless button */
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+}
+
+.icon-btn:hover:not(:disabled) {
+  background: var(--subtle-hover);
+}
+
+.icon-btn:active:not(:disabled) {
+  background: var(--subtle-press);
+  color: var(--text-muted);
+}
+
+/* Toggle switch (an <input type="checkbox" role="switch">) */
+.switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  inline-size: 40px;
+  block-size: 20px;
+  margin: 0;
+  border: 1px solid var(--text-muted);
+  border-radius: 10px;
+  background: light-dark(rgb(0 0 0 / 2%), rgb(0 0 0 / 10%));
+  cursor: pointer;
+}
+
+.switch::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 3px;
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  translate: 0 -50%;
+}
+
+.switch:hover::before {
+  scale: 1.15;
+}
+
+.switch:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.switch:checked::before {
+  background: var(--on-accent);
+  inset-inline-start: 23px;
+}
+
+.switch:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Status dot */
+.dot {
+  display: inline-block;
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.dot[data-state="paused"],
+.dot[data-state="wait"] {
+  background: var(--text-faint);
+}
+
+.dot[data-state="error"] {
+  background: var(--danger);
+}
+
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Thin overlay-style scrollbar like Windows 11 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--text-faint) transparent;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn,
+  .icon-btn,
+  .switch,
+  .switch::before {
+    transition:
+      background-color 0.083s linear,
+      inset-inline-start 0.167s var(--ease),
+      scale 0.083s linear;
   }
 }
