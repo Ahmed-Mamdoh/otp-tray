@@ -14,6 +14,7 @@ use notify::ToastNotifier;
 use settings::{AccountConfig, Settings};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
@@ -25,16 +26,57 @@ use watcher::{ConnStatus, WatchEvent, spawn_account};
 /// The concrete pipeline the app runs.
 pub type AppPipeline = Pipeline<WinClipboard, ToastNotifier>;
 
+/// A running watcher: its token plus the generation stamped on its events.
+pub struct WatcherHandle {
+    pub generation: u64,
+    pub token: CancellationToken,
+}
+
+/// A watcher event tagged with the generation of the watcher that sent it.
+pub struct RoutedEvent {
+    pub generation: u64,
+    pub event: WatchEvent,
+}
+
 /// Shared app state, managed by Tauri.
 pub struct AppState {
     pub pipeline: Arc<AppPipeline>,
     pub settings: Arc<RwLock<Settings>>,
     pub statuses: Mutex<HashMap<String, ConnStatus>>,
-    pub cancels: Mutex<HashMap<String, CancellationToken>>,
-    /// Sender cloned into every watcher.
-    pub events: mpsc::Sender<WatchEvent>,
+    /// Current watcher per account. Lock order: `cancels`, then `statuses`.
+    pub cancels: Mutex<HashMap<String, WatcherHandle>>,
+    /// Source of watcher generations (unique across accounts and restarts).
+    pub next_generation: AtomicU64,
+    /// Where tagged watcher events go (the router's input).
+    pub events: mpsc::Sender<RoutedEvent>,
     /// `%APPDATA%\otp-tray`: settings.json and logs.
     pub data_dir: PathBuf,
+}
+
+/// An event is live only if it comes from the account's current watcher.
+/// Events of a cancelled or replaced watcher (or of a removed account) are
+/// dropped so they can neither duplicate mail nor overwrite a newer status.
+pub fn is_current_generation(current: Option<u64>, event_generation: u64) -> bool {
+    current == Some(event_generation)
+}
+
+/// Channel for one watcher: a forwarder stamps its events with `generation`
+/// and passes them on. It ends when the watcher drops its sender.
+fn tagged_sender(events: &mpsc::Sender<RoutedEvent>, generation: u64) -> mpsc::Sender<WatchEvent> {
+    let (tx, mut rx) = mpsc::channel(16);
+    let events = events.clone();
+    tauri::async_runtime::spawn(async move {
+        while let Some(event) = rx.recv().await {
+            if events
+                .send(RoutedEvent { generation, event })
+                .await
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+    tx
 }
 
 /// `%APPDATA%\otp-tray`. Not `app_data_dir()`, which is named after the
@@ -50,43 +92,37 @@ pub fn data_dir(app: &AppHandle) -> PathBuf {
 const TRAY_TICK: Duration = Duration::from_secs(30);
 
 /// Starts (or restarts) the watcher for `cfg`, replacing any running one.
-/// A missing password counts as a failed login: the icon shows the error and
-/// the account stays stopped until `restart_account` is called.
+/// The old watcher is cancelled and removed BEFORE the new one is spawned, and
+/// the new one is registered in the same critical section, so there is never
+/// more than one live watcher per account. A missing password counts as a
+/// failed login: the icon shows the error and the account stays stopped until
+/// `restart_account` is called.
 fn start_account(app: &AppHandle, cfg: AccountConfig) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
     let id = cfg.id.clone();
-    let token = match secrets::get_password(&id) {
-        Ok(password) => Some(spawn_account(cfg, password, state.events.clone())),
-        Err(_) => {
-            tracing::warn!(account = %id, "no stored password; account not started");
-            None
-        }
-    };
-    let replaced = {
-        let mut cancels = state.cancels.lock().unwrap_or_else(|e| e.into_inner());
-        match token {
-            Some(t) => cancels.insert(id.clone(), t),
-            None => cancels.remove(&id),
-        }
-    };
-    if let Some(old) = replaced {
-        old.cancel();
-    }
-    if state
-        .cancels
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .contains_key(&id)
+    let password = secrets::get_password(&id).ok();
     {
-        return;
+        let mut cancels = state.cancels.lock().unwrap_or_else(|e| e.into_inner());
+        let mut statuses = state.statuses.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(old) = cancels.remove(&id) {
+            old.token.cancel();
+        }
+        statuses.remove(&id);
+        match password {
+            Some(password) => {
+                let generation = state.next_generation.fetch_add(1, Ordering::SeqCst);
+                let tx = tagged_sender(&state.events, generation);
+                let token = spawn_account(cfg, password, tx);
+                cancels.insert(id, WatcherHandle { generation, token });
+            }
+            None => {
+                tracing::warn!(account = %id, "no stored password; account not started");
+                statuses.insert(id, ConnStatus::AuthFailed);
+            }
+        }
     }
-    state
-        .statuses
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(id, ConnStatus::AuthFailed);
     tray::refresh_tray(app);
     let _ = app.emit("status-updated", ());
 }
@@ -100,19 +136,6 @@ pub fn restart_account(app: &AppHandle, id: &str) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
-    if let Some(old) = state
-        .cancels
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(id)
-    {
-        old.cancel();
-    }
-    state
-        .statuses
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(id);
     let cfg = state
         .settings
         .read()
@@ -124,6 +147,14 @@ pub fn restart_account(app: &AppHandle, id: &str) {
     match cfg {
         Some(cfg) => start_account(app, cfg),
         None => {
+            {
+                let mut cancels = state.cancels.lock().unwrap_or_else(|e| e.into_inner());
+                let mut statuses = state.statuses.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(old) = cancels.remove(id) {
+                    old.token.cancel();
+                }
+                statuses.remove(id);
+            }
             tray::refresh_tray(app);
             let _ = app.emit("status-updated", ());
         }
@@ -150,32 +181,41 @@ pub fn apply_autostart(app: &AppHandle, enabled: bool) {
 }
 
 /// Routes watcher events: new mail to the pipeline, statuses to the map, the
-/// tray and the frontend. Messages are handled in arrival order.
-async fn route_events(app: AppHandle, mut rx: mpsc::Receiver<WatchEvent>) {
-    while let Some(event) = rx.recv().await {
+/// tray and the frontend. Messages are handled in arrival order. Events from
+/// a watcher that is no longer the account's current one are dropped.
+async fn route_events(app: AppHandle, mut rx: mpsc::Receiver<RoutedEvent>) {
+    while let Some(RoutedEvent { generation, event }) = rx.recv().await {
         let Some(state) = app.try_state::<AppState>() else {
             continue;
         };
         match event {
-            WatchEvent::NewMessage { folder, raw, .. } => {
-                state.pipeline.handle(folder, &raw).await;
-            }
-            WatchEvent::Status { account_id, status } => {
-                let known = state
-                    .settings
-                    .read()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .accounts
-                    .iter()
-                    .any(|a| a.id == account_id);
-                if !known {
-                    continue;
-                }
-                state
-                    .statuses
+            WatchEvent::NewMessage {
+                account_id,
+                folder,
+                raw,
+            } => {
+                let current = state
+                    .cancels
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
-                    .insert(account_id, status);
+                    .get(&account_id)
+                    .map(|w| w.generation);
+                if is_current_generation(current, generation) {
+                    state.pipeline.handle(folder, &raw).await;
+                }
+            }
+            WatchEvent::Status { account_id, status } => {
+                {
+                    // Check and write under both locks so a restart cannot
+                    // slip in between.
+                    let cancels = state.cancels.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut statuses = state.statuses.lock().unwrap_or_else(|e| e.into_inner());
+                    let current = cancels.get(&account_id).map(|w| w.generation);
+                    if !is_current_generation(current, generation) {
+                        continue;
+                    }
+                    statuses.insert(account_id, status);
+                }
                 tray::refresh_tray(&app);
                 let _ = app.emit("status-updated", ());
             }
@@ -219,6 +259,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         settings,
         statuses: Mutex::new(HashMap::new()),
         cancels: Mutex::new(HashMap::new()),
+        next_generation: AtomicU64::new(1),
         events: tx,
         data_dir: dir,
     });
@@ -271,4 +312,44 @@ pub fn run() {
             api.prevent_exit();
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stale_generation_events_are_dropped() {
+        // The current watcher is generation 5.
+        assert!(is_current_generation(Some(5), 5));
+        // An event from the cancelled watcher (generation 4) is stale.
+        assert!(!is_current_generation(Some(5), 4));
+        // Account removed or never started: everything is stale.
+        assert!(!is_current_generation(None, 5));
+    }
+
+    #[tokio::test]
+    async fn tagged_sender_stamps_every_event_with_its_generation() {
+        let (events, mut rx) = mpsc::channel(8);
+        let old = tagged_sender(&events, 1);
+        let new = tagged_sender(&events, 2);
+        let status = |s| WatchEvent::Status {
+            account_id: "a".into(),
+            status: s,
+        };
+        old.send(status(ConnStatus::Watching)).await.unwrap();
+        new.send(status(ConnStatus::Connecting)).await.unwrap();
+        let mut seen = vec![];
+        for _ in 0..2 {
+            seen.push(rx.recv().await.unwrap().generation);
+        }
+        seen.sort();
+        assert_eq!(seen, vec![1, 2]);
+        // With generation 2 current, only the second event survives.
+        let live: Vec<_> = seen
+            .into_iter()
+            .filter(|g| is_current_generation(Some(2), *g))
+            .collect();
+        assert_eq!(live, vec![2]);
+    }
 }

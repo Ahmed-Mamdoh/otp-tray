@@ -73,9 +73,9 @@ pub fn resolve_action(action_id: &str, item_id: Option<u64>) -> Option<ToastActi
     }
 }
 
-/// Only plain web links are ever handed to the opener.
+/// Only https links are ever handed to the opener.
 pub fn is_openable_link(kind: &str, value: &str) -> bool {
-    kind == "link" && (value.starts_with("https://") || value.starts_with("http://"))
+    kind == "link" && value.starts_with("https://")
 }
 
 /// Item id carried by the notification: the `item_id` extra, else its id.
@@ -137,7 +137,7 @@ fn on_action(app: &AppHandle, a: &ActionPerformed) {
                 .get(id);
             let Some(item) = item else { return };
             if !is_openable_link(&item.kind, &item.value) {
-                tracing::warn!(id, "open-link refused: not a web link");
+                tracing::warn!(id, "open-link refused: not an https link");
                 return;
             }
             let ok = app.opener().open_url(item.value, None::<&str>).is_ok();
@@ -258,9 +258,9 @@ mod tests {
     }
 
     #[test]
-    fn only_web_links_open() {
+    fn only_https_links_open() {
         assert!(is_openable_link("link", "https://a.example/v"));
-        assert!(is_openable_link("link", "http://a.example/v"));
+        assert!(!is_openable_link("link", "http://a.example/v"));
         assert!(!is_openable_link("code", "https://a.example/v"));
         assert!(!is_openable_link(
             "link",
