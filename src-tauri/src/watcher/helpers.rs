@@ -52,6 +52,15 @@ pub fn pick_junk_folder(list: &[(String, Vec<String>)]) -> Option<String> {
     })
 }
 
+/// Whether the PC slept between two wake-detector ticks, given how far the
+/// monotonic clock (`mono`) and the wall clock (`wall`) moved. Linux and
+/// macOS stop the monotonic clock during sleep, so the wall clock runs
+/// ahead; Windows keeps counting it, so the tick itself fires late.
+/// Either clock moving more than `jump` beyond what is expected counts.
+pub fn slept_between_ticks(mono: Duration, wall: Duration, tick: Duration, jump: Duration) -> bool {
+    wall > mono + jump || mono > tick + jump
+}
+
 /// User-facing text for a connection-test failure.
 pub fn connect_error_message(e: &ImapErr) -> &'static str {
     match e {
@@ -126,6 +135,21 @@ mod tests {
     fn pick_junk_none_when_absent() {
         let list = folders(&[("INBOX", &[]), ("Sent", &["\\Sent"]), ("Archive", &[])]);
         assert_eq!(pick_junk_folder(&list), None);
+    }
+
+    #[test]
+    fn clock_gap_means_sleep() {
+        let s = Duration::from_secs;
+        let (tick, jump) = (s(15), s(30));
+        // Normal tick, small drift either way.
+        assert!(!slept_between_ticks(s(15), s(15), tick, jump));
+        assert!(!slept_between_ticks(s(15), s(45), tick, jump));
+        assert!(!slept_between_ticks(s(15), s(0), tick, jump));
+        assert!(!slept_between_ticks(s(45), s(45), tick, jump));
+        // Wall clock ran ahead of a paused monotonic clock.
+        assert!(slept_between_ticks(s(15), s(46), tick, jump));
+        // The tick fired late because the monotonic clock counted the sleep.
+        assert!(slept_between_ticks(s(46), s(46), tick, jump));
     }
 
     #[test]

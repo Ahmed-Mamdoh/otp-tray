@@ -12,15 +12,16 @@ mod session;
 
 use std::fmt;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
-use tokio::sync::{Mutex as AsyncMutex, mpsc};
+use tokio::sync::{Mutex as AsyncMutex, mpsc, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::settings::AccountConfig;
 
+use helpers::slept_between_ticks;
 pub use helpers::{backoff, connect_error_message, pick_junk_folder, select_new};
 pub use session::{ImapConnector, test_login};
 
@@ -32,6 +33,13 @@ pub const INBOX_POLL: Duration = Duration::from_secs(15);
 pub const JUNK_POLL: Duration = Duration::from_secs(30);
 /// A connection that stayed in Watching this long resets the backoff.
 pub const STABLE_AFTER: Duration = Duration::from_secs(60);
+/// How often the wake detector compares the wall and monotonic clocks.
+pub const RESUME_TICK: Duration = Duration::from_secs(15);
+/// A clock gap above this between two ticks means the PC was asleep.
+pub const RESUME_JUMP: Duration = Duration::from_secs(30);
+
+/// Wall clock source; tests inject a fake one to simulate sleep/resume.
+type WallClock = Arc<dyn Fn() -> SystemTime + Send + Sync>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FolderKind {
@@ -181,7 +189,13 @@ pub fn spawn_account(
     let account_id = cfg.id.clone();
     let connector = ImapConnector::new(&cfg, password);
     let cancel = CancellationToken::new();
-    let fut = run_account(account_id, Arc::new(connector), tx, cancel.clone());
+    let fut = run_account(
+        account_id,
+        Arc::new(connector),
+        tx,
+        cancel.clone(),
+        Arc::new(SystemTime::now),
+    );
     match tokio::runtime::Handle::try_current() {
         Ok(handle) => {
             handle.spawn(fut);
@@ -200,8 +214,17 @@ pub fn spawn_with_connector<C: Connector>(
     connector: Arc<C>,
     tx: mpsc::Sender<WatchEvent>,
 ) -> CancellationToken {
+    spawn_with_clock(account_id, connector, tx, Arc::new(SystemTime::now))
+}
+
+fn spawn_with_clock<C: Connector>(
+    account_id: String,
+    connector: Arc<C>,
+    tx: mpsc::Sender<WatchEvent>,
+    wall: WallClock,
+) -> CancellationToken {
     let cancel = CancellationToken::new();
-    tokio::spawn(run_account(account_id, connector, tx, cancel.clone()));
+    tokio::spawn(run_account(account_id, connector, tx, cancel.clone(), wall));
     cancel
 }
 
@@ -259,6 +282,8 @@ impl StatusHub {
 enum Stop {
     /// The event receiver was dropped; nothing left to do.
     ReceiverGone,
+    /// The PC woke from sleep; the socket is presumed dead.
+    Resumed,
     Failed(ImapErr),
 }
 
@@ -276,6 +301,8 @@ struct Ctx<C> {
     /// Child of the caller's token; also cancelled on an auth failure so
     /// the sibling folder loop stops too.
     stop: CancellationToken,
+    /// Bumped by the wake detector each time the PC resumes from sleep.
+    resumed: watch::Sender<u64>,
 }
 
 impl<C: Connector> Ctx<C> {
@@ -320,6 +347,10 @@ impl<C: Connector> Ctx<C> {
                 tracing::debug!(account = %self.account_id, folder, uid, "skipped: older than 10 min");
                 continue;
             }
+            if raw.is_empty() {
+                tracing::warn!(account = %self.account_id, folder, uid, "skipped: server returned no body");
+                continue;
+            }
             tracing::info!(account = %self.account_id, folder, uid, "new message");
             self.tx
                 .send(WatchEvent::NewMessage {
@@ -339,6 +370,7 @@ async fn run_account<C: Connector>(
     connector: Arc<C>,
     tx: mpsc::Sender<WatchEvent>,
     cancel: CancellationToken,
+    wall: WallClock,
 ) {
     let ctx = Ctx {
         hub: StatusHub {
@@ -350,12 +382,36 @@ async fn run_account<C: Connector>(
         connector,
         tx,
         stop: cancel.child_token(),
+        resumed: watch::Sender::new(0),
     };
     tokio::select! {
         _ = ctx.stop.cancelled() => {}
         _ = account_loop(&ctx) => {}
+        _ = wake_detector(&ctx, wall) => {}
     }
     tracing::info!(account = %ctx.account_id, "watcher stopped");
+}
+
+/// Every [`RESUME_TICK`], compares how far the wall clock and the monotonic
+/// clock moved. A gap over [`RESUME_JUMP`] means the PC slept: the IDLE
+/// sockets are almost certainly dead, so the folder loops are told to drop
+/// them and reconnect now instead of waiting up to [`IDLE_TIMEOUT`].
+/// Never returns.
+async fn wake_detector<C>(ctx: &Ctx<C>, wall: WallClock) {
+    let mut last_mono = Instant::now();
+    let mut last_wall = wall();
+    loop {
+        tokio::time::sleep(RESUME_TICK).await;
+        let (now_mono, now_wall) = (Instant::now(), wall());
+        let mono = now_mono.duration_since(last_mono);
+        // A wall clock set backwards is not a sleep.
+        let wall_moved = now_wall.duration_since(last_wall).unwrap_or_default();
+        if slept_between_ticks(mono, wall_moved, RESUME_TICK, RESUME_JUMP) {
+            tracing::info!(account = %ctx.account_id, "wake from sleep detected; reconnecting");
+            ctx.resumed.send_modify(|n| *n = n.wrapping_add(1));
+        }
+        (last_mono, last_wall) = (now_mono, now_wall);
+    }
 }
 
 /// The first login doubles as folder discovery; that session then serves
@@ -441,6 +497,12 @@ async fn run_folder<C: Connector>(
         let err = match outcome {
             Err(Stop::Failed(e)) => e,
             Err(Stop::ReceiverGone) => return,
+            Err(Stop::Resumed) => {
+                // Reconnect at once; if the network is not back yet, the
+                // backoff starts over from its shortest delay.
+                attempt = 0;
+                continue;
+            }
             Ok(never) => match never {},
         };
         if err == ImapErr::Auth {
@@ -463,6 +525,8 @@ async fn watch<C: Connector>(
     baseline: &mut Option<u32>,
     watching_since: &mut Option<Instant>,
 ) -> Result<std::convert::Infallible, Stop> {
+    // Subscribing marks the current value seen: only wakes from now on count.
+    let mut woke = ctx.resumed.subscribe();
     let top = s.select(folder).await?;
     let reconnect = baseline.is_some();
     let mut base = match *baseline {
@@ -481,13 +545,12 @@ async fn watch<C: Connector>(
     ctx.hub.set(kind, ConnStatus::Watching).await;
     *watching_since = Some(Instant::now());
     loop {
-        if s.has_idle() {
-            match s.idle_wait(IDLE_TIMEOUT).await? {
-                IdleOutcome::NewData => {}
-                IdleOutcome::Timeout => s.noop().await?,
-            }
-        } else {
-            tokio::time::sleep(kind.poll_interval()).await;
+        // Only the wait is interrupted by a wake, never `fetch_new`, so a
+        // message is not lost between advancing the baseline and sending.
+        // A wake during a fetch is still seen here on the next pass.
+        tokio::select! {
+            r = wait_for_mail(kind, s) => r?,
+            Ok(()) = woke.changed() => return Err(Stop::Resumed),
         }
         // Also after a heartbeat: mail that lands between two IDLEs is
         // announced outside IDLE and would otherwise wait for the next one.
@@ -496,10 +559,24 @@ async fn watch<C: Connector>(
     }
 }
 
+/// Waits until there may be new mail: one IDLE (with a NOOP heartbeat when
+/// it times out), or one poll interval on servers without IDLE.
+async fn wait_for_mail(kind: FolderKind, s: &mut dyn MailSession) -> Result<(), ImapErr> {
+    if s.has_idle() {
+        match s.idle_wait(IDLE_TIMEOUT).await? {
+            IdleOutcome::NewData => Ok(()),
+            IdleOutcome::Timeout => s.noop().await,
+        }
+    } else {
+        tokio::time::sleep(kind.poll_interval()).await;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::{HashMap, VecDeque};
+    use std::collections::{HashMap, HashSet, VecDeque};
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::sync::Notify;
@@ -512,6 +589,8 @@ mod tests {
         idle_plan: HashMap<String, VecDeque<Result<IdleOutcome, ImapErr>>>,
         noop_plan: VecDeque<Result<(), ImapErr>>,
         no_idle: bool,
+        /// Folders whose next IDLE never returns (a socket that died silently).
+        hang_idle_once: HashSet<String>,
     }
 
     /// A scripted IMAP server shared by every `FakeSession` it hands out.
@@ -551,6 +630,14 @@ mod tests {
                 .unwrap()
                 .idle_plan
                 .insert(folder.to_string(), plan.into());
+        }
+
+        fn hang_next_idle(&self, folder: &str) {
+            self.state
+                .lock()
+                .unwrap()
+                .hang_idle_once
+                .insert(folder.to_string());
         }
 
         fn plan_noop(&self, plan: Vec<Result<(), ImapErr>>) {
@@ -607,14 +694,17 @@ mod tests {
 
         async fn idle_wait(&mut self, timeout: Duration) -> Result<IdleOutcome, ImapErr> {
             let folder = self.selected.clone().expect("idle without select");
-            let planned = self
-                .server
-                .state
-                .lock()
-                .unwrap()
-                .idle_plan
-                .get_mut(&folder)
-                .and_then(|p| p.pop_front());
+            let (hang, planned) = {
+                let mut st = self.server.state.lock().unwrap();
+                let hang = st.hang_idle_once.remove(&folder);
+                (
+                    hang,
+                    st.idle_plan.get_mut(&folder).and_then(|p| p.pop_front()),
+                )
+            };
+            if hang {
+                return std::future::pending().await;
+            }
             if let Some(step) = planned {
                 return step;
             }
@@ -674,6 +764,48 @@ mod tests {
             ACCT.to_string(),
             Arc::new(FakeConnector(server.clone())),
             tx,
+        );
+        (rx, cancel)
+    }
+
+    /// Wall clock that follows tokio's (paused) clock, plus manual jumps.
+    struct FakeWall {
+        base: SystemTime,
+        start: Instant,
+        jumped: Mutex<Duration>,
+    }
+
+    impl FakeWall {
+        fn new() -> Arc<Self> {
+            Arc::new(FakeWall {
+                base: SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
+                start: Instant::now(),
+                jumped: Mutex::new(Duration::ZERO),
+            })
+        }
+
+        fn now(&self) -> SystemTime {
+            self.base + self.start.elapsed() + *self.jumped.lock().unwrap()
+        }
+
+        /// The wall clock moves while the monotonic clock does not, as on
+        /// Linux/macOS when the machine sleeps.
+        fn jump(&self, by: Duration) {
+            *self.jumped.lock().unwrap() += by;
+        }
+    }
+
+    fn start_with_wall(
+        server: &Arc<FakeServer>,
+        wall: &Arc<FakeWall>,
+    ) -> (mpsc::Receiver<WatchEvent>, CancellationToken) {
+        let (tx, rx) = mpsc::channel(64);
+        let wall = wall.clone();
+        let cancel = spawn_with_clock(
+            ACCT.to_string(),
+            Arc::new(FakeConnector(server.clone())),
+            tx,
+            Arc::new(move || wall.now()),
         );
         (rx, cancel)
     }
@@ -884,6 +1016,74 @@ mod tests {
         let rest = drain(&mut rx, Duration::from_secs(3600)).await;
         assert!(rest.is_empty(), "{rest:?}");
         assert!(rx.recv().await.is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wall_clock_jump_forces_reconnect() {
+        let server = FakeServer::new(&[("INBOX", &[])]);
+        let wall = FakeWall::new();
+        let (mut rx, _cancel) = start_with_wall(&server, &wall);
+        until(&mut rx, &status(ConnStatus::Watching)).await;
+
+        // Clocks in step: several IDLE timeouts and many ticks, no reconnect.
+        let quiet = drain(&mut rx, Duration::from_secs(900)).await;
+        assert_eq!(quiet, vec![]);
+        assert_eq!(server.connects(), 1);
+
+        // The PC slept for an hour; only the wall clock moved.
+        wall.jump(Duration::from_secs(3600));
+        let t0 = Instant::now();
+        let seen = until(&mut rx, &status(ConnStatus::Watching)).await;
+        assert_eq!(
+            seen,
+            vec![status(ConnStatus::Connecting), status(ConnStatus::Watching)]
+        );
+        assert!(t0.elapsed() <= RESUME_TICK, "took {:?}", t0.elapsed());
+        assert_eq!(server.connects(), 2);
+
+        server.deliver("INBOX", 1, b"after wake");
+        until(&mut rx, &message(FolderKind::Inbox, b"after wake")).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn hung_idle_recovers_after_resume() {
+        let server = FakeServer::new(&[("INBOX", &[])]);
+        // The socket dies during sleep: this IDLE never returns, not even
+        // a timeout.
+        server.hang_next_idle("INBOX");
+        let wall = FakeWall::new();
+        let (mut rx, _cancel) = start_with_wall(&server, &wall);
+        until(&mut rx, &status(ConnStatus::Watching)).await;
+
+        // Two minutes of sleep that the monotonic clock also counts (as on
+        // Windows): both clocks jump together and the tick fires late.
+        tokio::time::advance(Duration::from_secs(120)).await;
+        let t0 = Instant::now();
+        let seen = until(&mut rx, &status(ConnStatus::Watching)).await;
+        assert_eq!(
+            seen,
+            vec![status(ConnStatus::Connecting), status(ConnStatus::Watching)]
+        );
+        assert!(t0.elapsed() <= RESUME_TICK, "took {:?}", t0.elapsed());
+        assert_eq!(server.connects(), 2);
+
+        server.deliver("INBOX", 1, b"after resume");
+        until(&mut rx, &message(FolderKind::Inbox, b"after resume")).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn message_without_body_is_skipped() {
+        let server = FakeServer::new(&[("INBOX", &[])]);
+        let (mut rx, _cancel) = start(&server);
+        until(&mut rx, &status(ConnStatus::Watching)).await;
+
+        server.store("INBOX", 1, unix_now(), b"");
+        server.deliver("INBOX", 2, b"with body");
+        let seen = until(&mut rx, &message(FolderKind::Inbox, b"with body")).await;
+        assert_eq!(
+            new_messages(&seen),
+            vec![message(FolderKind::Inbox, b"with body")]
+        );
     }
 
     #[test]

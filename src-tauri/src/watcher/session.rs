@@ -27,6 +27,10 @@ type Stream = TlsStream<TcpStream>;
 const NET_TIMEOUT: Duration = Duration::from_secs(30);
 /// Limit for fetching message bodies.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(120);
+/// TCP keepalive: first probe after this much silence...
+const KEEPALIVE_IDLE: Duration = Duration::from_secs(30);
+/// ...then one probe this often until the peer answers or the OS gives up.
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
 
 /// Opens logged-in sessions for one account. Holds the password, so it
 /// deliberately has no `Debug` impl.
@@ -54,6 +58,10 @@ impl ImapConnector {
         )
         .await?
         .map_err(|e| ImapErr::Network(e.to_string()))?;
+        if let Err(e) = set_keepalive(&tcp) {
+            // Not fatal: the IDLE timeout and wake detector still apply.
+            tracing::warn!(error = %e, "could not enable TCP keepalive");
+        }
         let name = ServerName::try_from(self.host.clone())
             .map_err(|_| ImapErr::Network("invalid server name".into()))?;
         let tls = timed(NET_TIMEOUT, tls_connector()?.connect(name, tcp))
@@ -136,9 +144,15 @@ fn login_err(e: ImapError) -> ImapErr {
     }
 }
 
-/// A LOGIN `NO` is a credentials problem unless the server says IMAP is
-/// disabled for the account (e.g. Gmail's "Your account is not enabled for
-/// IMAP use").
+/// Classifies a LOGIN `NO`:
+/// - IMAP disabled for the account (e.g. Gmail's "Your account is not
+///   enabled for IMAP use") is `Protocol`;
+/// - `[UNAVAILABLE]` is transient whatever the text says;
+/// - only explicit credential failures (`[AUTHENTICATIONFAILED]`, `[AUTH]`,
+///   "Invalid credentials", "authentication failed") are `Auth`, which
+///   stops the account;
+/// - anything else (too many connections, rate limits, server trouble) is
+///   a retryable `Network` error so the watcher backs off and tries again.
 fn classify_login_no(msg: String) -> ImapErr {
     let lower = msg.to_ascii_lowercase();
     let imap_off = lower.contains("imap")
@@ -147,10 +161,31 @@ fn classify_login_no(msg: String) -> ImapErr {
             || lower.contains("turned off")
             || lower.contains("not allowed"));
     if imap_off {
-        ImapErr::Protocol(msg)
-    } else {
-        ImapErr::Auth
+        return ImapErr::Protocol(msg);
     }
+    if lower.contains("[unavailable]") {
+        return ImapErr::Network(format!("login refused: {msg}"));
+    }
+    // "authenticationfailed" also matches the parsed form
+    // `code: Some(AuthenticationFailed)`.
+    let bad_credentials = lower.contains("authenticationfailed")
+        || lower.contains("[auth]")
+        || lower.contains("invalid credentials")
+        || lower.contains("authentication failed");
+    if bad_credentials {
+        ImapErr::Auth
+    } else {
+        ImapErr::Network(format!("login refused: {msg}"))
+    }
+}
+
+/// Turns on TCP keepalive so a peer that vanished (e.g. during sleep) is
+/// noticed even while IDLE is quiet.
+fn set_keepalive(tcp: &TcpStream) -> std::io::Result<()> {
+    let params = socket2::TcpKeepalive::new()
+        .with_time(KEEPALIVE_IDLE)
+        .with_interval(KEEPALIVE_INTERVAL);
+    socket2::SockRef::from(tcp).set_tcp_keepalive(&params)
 }
 
 fn attr_name(a: &NameAttribute<'_>) -> String {
@@ -353,14 +388,72 @@ mod tests {
         ));
     }
 
+    fn no(info: &str) -> ImapErr {
+        classify_login_no(format!("code: None, info: Some({info:?})"))
+    }
+
     #[test]
-    fn invalid_credentials_is_auth_error() {
+    fn invalid_credentials_is_auth() {
         let msg = "code: Some(AuthenticationFailed), info: Some(\"Invalid credentials (Failure)\")";
         assert_eq!(classify_login_no(msg.to_string()), ImapErr::Auth);
+        assert_eq!(
+            no("[AUTHENTICATIONFAILED] Invalid credentials (Failure)"),
+            ImapErr::Auth
+        );
+        assert_eq!(no("[AUTH] Authentication failed."), ImapErr::Auth);
+        assert_eq!(no("LOGIN Invalid credentials"), ImapErr::Auth);
+        assert_eq!(no("Authentication failed."), ImapErr::Auth);
         assert_eq!(
             login_err(ImapError::Validate(async_imap::error::ValidateError('\n'))),
             ImapErr::Auth
         );
+    }
+
+    #[test]
+    fn too_many_connections_is_retryable() {
+        let gmail =
+            "code: Some(Alert), info: Some(\"Too many simultaneous connections. (Failure)\")";
+        assert!(matches!(
+            classify_login_no(gmail.to_string()),
+            ImapErr::Network(_)
+        ));
+        assert!(matches!(
+            no("Maximum number of connections from user+IP exceeded"),
+            ImapErr::Network(_)
+        ));
+        assert!(matches!(
+            no("Rate limit hit, try later"),
+            ImapErr::Network(_)
+        ));
+    }
+
+    #[test]
+    fn unavailable_is_retryable() {
+        assert!(matches!(
+            no("[UNAVAILABLE] Temporary authentication failure."),
+            ImapErr::Network(_)
+        ));
+        // A transient code wins even if the text reads like bad credentials.
+        assert!(matches!(
+            no("[UNAVAILABLE] Authentication failed, backend down"),
+            ImapErr::Network(_)
+        ));
+        assert!(matches!(
+            no("[SERVERBUG] Internal error occurred."),
+            ImapErr::Network(_)
+        ));
+    }
+
+    #[tokio::test]
+    async fn keepalive_is_enabled_on_socket() {
+        // Loopback only; no outside network.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let tcp = TcpStream::connect(listener.local_addr().unwrap())
+            .await
+            .unwrap();
+        assert!(!socket2::SockRef::from(&tcp).keepalive().unwrap());
+        set_keepalive(&tcp).unwrap();
+        assert!(socket2::SockRef::from(&tcp).keepalive().unwrap());
     }
 
     #[test]
