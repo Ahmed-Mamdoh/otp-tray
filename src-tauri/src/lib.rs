@@ -1,10 +1,13 @@
 pub mod actions;
 pub mod clipboard_win;
+pub mod commands;
+pub mod flyout;
 pub mod history;
 pub mod logging;
 pub mod notify;
 pub mod secrets;
 pub mod settings;
+pub mod setup;
 pub mod tray;
 pub mod watcher;
 
@@ -264,6 +267,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         data_dir: dir,
     });
 
+    app.manage(flyout::FlyoutState::default());
     tray::build(&handle)?;
     tauri::async_runtime::spawn(route_events(handle.clone(), rx));
     {
@@ -301,6 +305,17 @@ pub fn run() {
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .invoke_handler(tauri::generate_handler![
+            commands::get_history,
+            commands::get_status,
+            commands::copy_item,
+            commands::open_link,
+            commands::set_paused,
+            commands::open_settings,
+            commands::hide_flyout,
+            commands::fit_flyout,
+            commands::flyout_env,
+        ])
         .setup(setup)
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

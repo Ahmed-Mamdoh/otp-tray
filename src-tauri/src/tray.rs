@@ -176,19 +176,19 @@ pub fn toggle_pause(app: &AppHandle) {
     let _ = app.emit("status-updated", ());
 }
 
-/// Stub: Task 11 shows or hides the flyout window.
-pub fn toggle_flyout(_app: &AppHandle) {
-    tracing::info!("toggle_flyout (stub: flyout window arrives in Task 11)");
+/// Shows or hides the flyout window.
+pub fn toggle_flyout(app: &AppHandle) {
+    crate::flyout::toggle(app);
 }
 
-/// Stub: Task 12 opens the setup window on the settings view.
-pub fn open_settings(_app: &AppHandle) {
-    tracing::info!("open_settings (stub: setup window arrives in Task 12)");
+/// Opens the setup window on the settings view (Task 12 fills it in).
+pub fn open_settings(app: &AppHandle) {
+    crate::setup::open_setup_window(app);
 }
 
-/// Stub: Task 12 opens the first-run setup window.
-pub fn open_setup(_app: &AppHandle) {
-    tracing::info!("open_setup (stub: setup window arrives in Task 12)");
+/// Opens the first-run setup window (Task 12 fills it in).
+pub fn open_setup(app: &AppHandle) {
+    crate::setup::open_setup_window(app);
 }
 
 #[cfg(test)]

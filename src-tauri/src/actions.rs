@@ -66,6 +66,17 @@ impl<C: Clipboard + 'static, N: Notifier> Pipeline<C, N> {
         }
     }
 
+    /// Unix time at which the current pause ends, `None` when not paused.
+    pub fn paused_until_unix(&self) -> Option<i64> {
+        if !self.is_paused() {
+            return None;
+        }
+        let until = (*self.paused_until.lock().unwrap_or_else(|e| e.into_inner()))?;
+        let remaining = until.saturating_duration_since(Instant::now()).as_secs();
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+        i64::try_from(now + remaining).ok()
+    }
+
     pub fn set_paused(&self, minutes: Option<u32>) {
         *self.paused_until.lock().unwrap_or_else(|e| e.into_inner()) =
             minutes.map(|m| Instant::now() + Duration::from_secs(u64::from(m) * 60));
