@@ -25,14 +25,19 @@ mod imp {
     use windows::Win32::System::Ole::CF_UNICODETEXT;
     use windows::core::{PCWSTR, w};
 
+    /// Test-only fail-point: makes the text put fail after the exclusion formats.
+    #[cfg(test)]
+    pub(super) static FAIL_TEXT_PUT: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+
     const OPEN_ATTEMPTS: u32 = 10;
     const OPEN_RETRY_DELAY: Duration = Duration::from_millis(20);
 
     /// Holds the clipboard open; closes it on drop on every path.
-    struct OpenGuard;
+    pub(super) struct OpenGuard;
 
     impl OpenGuard {
-        fn open() -> Result<Self, String> {
+        pub(super) fn open() -> Result<Self, String> {
             let mut last = String::new();
             for attempt in 0..OPEN_ATTEMPTS {
                 // SAFETY: a null owner window associates the open with the current task.
@@ -129,28 +134,42 @@ mod imp {
         }
     }
 
+    fn write_all(text: &str, allow_history: bool) -> Result<(), String> {
+        put_dword(w!("CanUploadToCloudClipboard"), 0)?;
+        if allow_history {
+            put_dword(w!("CanIncludeInClipboardHistory"), 1)?;
+        } else {
+            put(
+                register(w!("ExcludeClipboardContentFromMonitorProcessing"))?,
+                &[0],
+            )?;
+            put_dword(w!("CanIncludeInClipboardHistory"), 0)?;
+        }
+
+        #[cfg(test)]
+        if FAIL_TEXT_PUT.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("injected failure".into());
+        }
+        let mut wide: Vec<u16> = text.encode_utf16().collect();
+        wide.push(0);
+        let bytes: Vec<u8> = wide.iter().flat_map(|u| u.to_le_bytes()).collect();
+        put(CF_UNICODETEXT.0 as u32, &bytes)
+    }
+
     impl Clipboard for WinClipboard {
         fn set_secret(&self, text: &str, allow_history: bool) -> Result<(), String> {
             let _open = OpenGuard::open()?;
             // SAFETY: clipboard is open.
             unsafe { EmptyClipboard() }.map_err(|e| format!("EmptyClipboard: {e}"))?;
 
-            let mut wide: Vec<u16> = text.encode_utf16().collect();
-            wide.push(0);
-            let bytes: Vec<u8> = wide.iter().flat_map(|u| u.to_le_bytes()).collect();
-            put(CF_UNICODETEXT.0 as u32, &bytes)?;
-
-            put_dword(w!("CanUploadToCloudClipboard"), 0)?;
-            if allow_history {
-                put_dword(w!("CanIncludeInClipboardHistory"), 1)?;
-            } else {
-                put(
-                    register(w!("ExcludeClipboardContentFromMonitorProcessing"))?,
-                    &[0],
-                )?;
-                put_dword(w!("CanIncludeInClipboardHistory"), 0)?;
+            // Exclusion formats go in first, so the text can never be on the
+            // clipboard without them. Any failure wipes whatever was written.
+            let result = write_all(text, allow_history);
+            if result.is_err() {
+                // SAFETY: clipboard is still open (guard held until return).
+                let _ = unsafe { EmptyClipboard() };
             }
-            Ok(())
+            result
         }
 
         fn get_text(&self) -> Option<String> {
@@ -183,8 +202,15 @@ mod tests {
     // Tests touch the real, process-global clipboard.
     static LOCK: Mutex<()> = Mutex::new(());
 
-    fn guard() -> std::sync::MutexGuard<'static, ()> {
-        LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    /// Serializes clipboard tests. Returns None (skip) on CI runners that have
+    /// no usable desktop clipboard; locally a failure to open still fails.
+    fn guard() -> Option<std::sync::MutexGuard<'static, ()>> {
+        let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        if std::env::var_os("CI").is_some() && imp::OpenGuard::open().is_err() {
+            eprintln!("CI without desktop clipboard: skipping clipboard test");
+            return None;
+        }
+        Some(g)
     }
 
     fn format_available(name: windows::core::PCWSTR) -> bool {
@@ -196,7 +222,7 @@ mod tests {
 
     #[test]
     fn set_then_get_roundtrip() {
-        let _g = guard();
+        let Some(_g) = guard() else { return };
         let cb = WinClipboard;
         cb.set_secret("482913", false).unwrap();
         assert_eq!(cb.get_text().as_deref(), Some("482913"));
@@ -204,7 +230,7 @@ mod tests {
 
     #[test]
     fn clear_if_equals_clears_match() {
-        let _g = guard();
+        let Some(_g) = guard() else { return };
         let cb = WinClipboard;
         cb.set_secret("771204", false).unwrap();
         assert!(cb.clear_if_equals("771204"));
@@ -213,7 +239,7 @@ mod tests {
 
     #[test]
     fn clear_if_equals_keeps_other_text() {
-        let _g = guard();
+        let Some(_g) = guard() else { return };
         let cb = WinClipboard;
         cb.set_secret("other text", true).unwrap();
         assert!(!cb.clear_if_equals("771204"));
@@ -222,7 +248,7 @@ mod tests {
 
     #[test]
     fn exclusion_formats_present() {
-        let _g = guard();
+        let Some(_g) = guard() else { return };
         let cb = WinClipboard;
         cb.set_secret("335577", false).unwrap();
         assert!(format_available(w!("CanIncludeInClipboardHistory")));
@@ -234,7 +260,7 @@ mod tests {
 
     #[test]
     fn allow_history_omits_monitor_exclusion() {
-        let _g = guard();
+        let Some(_g) = guard() else { return };
         let cb = WinClipboard;
         cb.set_secret("335577", true).unwrap();
         assert!(format_available(w!("CanIncludeInClipboardHistory")));
@@ -242,5 +268,23 @@ mod tests {
         assert!(!format_available(w!(
             "ExcludeClipboardContentFromMonitorProcessing"
         )));
+    }
+
+    #[test]
+    fn failure_after_empty_leaves_clipboard_empty() {
+        let Some(_g) = guard() else { return };
+        let cb = WinClipboard;
+        cb.set_secret("previous", true).unwrap();
+        imp::FAIL_TEXT_PUT.store(true, std::sync::atomic::Ordering::SeqCst);
+        let r = cb.set_secret("999111", false);
+        imp::FAIL_TEXT_PUT.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert!(r.is_err());
+        assert_eq!(
+            cb.get_text(),
+            None,
+            "code must not be left on the clipboard"
+        );
+        assert!(!format_available(w!("CanIncludeInClipboardHistory")));
+        assert!(!format_available(w!("CanUploadToCloudClipboard")));
     }
 }
