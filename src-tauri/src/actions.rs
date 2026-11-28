@@ -55,7 +55,7 @@ impl<C: Clipboard + 'static, N: Notifier> Pipeline<C, N> {
     }
 
     pub fn is_paused(&self) -> bool {
-        let mut g = self.paused_until.lock().unwrap();
+        let mut g = self.paused_until.lock().unwrap_or_else(|e| e.into_inner());
         match *g {
             Some(t) if Instant::now() < t => true,
             Some(_) => {
@@ -67,7 +67,7 @@ impl<C: Clipboard + 'static, N: Notifier> Pipeline<C, N> {
     }
 
     pub fn set_paused(&self, minutes: Option<u32>) {
-        *self.paused_until.lock().unwrap() =
+        *self.paused_until.lock().unwrap_or_else(|e| e.into_inner()) =
             minutes.map(|m| Instant::now() + Duration::from_secs(u64::from(m) * 60));
     }
 
@@ -88,7 +88,7 @@ impl<C: Clipboard + 'static, N: Notifier> Pipeline<C, N> {
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
         let (clear_after, allow_history) = {
-            let s = self.settings.read().unwrap();
+            let s = self.settings.read().unwrap_or_else(|e| e.into_inner());
             (s.clear_clipboard_after_secs, s.allow_clipboard_history)
         };
 
@@ -97,6 +97,8 @@ impl<C: Clipboard + 'static, N: Notifier> Pipeline<C, N> {
                 if self.set_secret_blocking(code.clone(), allow_history).await {
                     ("code", code, NotifyKind::CodeCopied, true)
                 } else {
+                    // Never log the value or the error string: Clipboard errors
+                    // are API names + codes today, keep it that way.
                     tracing::warn!(id, "clipboard write failed");
                     ("code", code, NotifyKind::CodePossible, false)
                 }
@@ -114,7 +116,10 @@ impl<C: Clipboard + 'static, N: Notifier> Pipeline<C, N> {
             from_spam,
             auto_copied,
         };
-        self.history.lock().unwrap().push(item.clone());
+        self.history
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(item.clone());
         tracing::info!(id, kind, auto_copied, from_spam, "detection handled");
         if auto_copied && let Some(secs) = clear_after {
             self.schedule_clear(item.value.clone(), secs);
@@ -140,16 +145,21 @@ impl<C: Clipboard + 'static, N: Notifier> Pipeline<C, N> {
     }
 
     /// Re-copy any history item. Links get no auto-clear.
-    pub fn copy_item(&self, id: u64) -> bool {
-        let Some(item) = self.history.lock().unwrap().get(id) else {
+    pub async fn copy_item(&self, id: u64) -> bool {
+        let Some(item) = self
+            .history
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(id)
+        else {
             return false;
         };
-        let allow_history = self.settings.read().unwrap().allow_clipboard_history;
-        if let Err(e) = self.clipboard.set_secret(&item.value, allow_history) {
-            tracing::warn!(id, error = %e, "re-copy failed");
-            return false;
-        }
-        true
+        let allow_history = self
+            .settings
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .allow_clipboard_history;
+        self.set_secret_blocking(item.value, allow_history).await
     }
 }
 
@@ -162,6 +172,9 @@ mod tests {
     struct FakeClipboard {
         content: Mutex<Option<String>>,
         sets: Mutex<Vec<(String, bool)>>,
+        /// (expected, did_clear) for every clear_if_equals call.
+        clear_calls: Mutex<Vec<(String, bool)>>,
+        cleared: Arc<tokio::sync::Notify>,
     }
     impl Clipboard for FakeClipboard {
         fn set_secret(&self, text: &str, allow_history: bool) -> Result<(), String> {
@@ -177,12 +190,16 @@ mod tests {
         }
         fn clear_if_equals(&self, expected: &str) -> bool {
             let mut c = self.content.lock().unwrap();
-            if c.as_deref() == Some(expected) {
+            let did = c.as_deref() == Some(expected);
+            if did {
                 *c = None;
-                true
-            } else {
-                false
             }
+            self.clear_calls
+                .lock()
+                .unwrap()
+                .push((expected.to_string(), did));
+            self.cleared.notify_one();
+            did
         }
     }
 
@@ -225,13 +242,18 @@ mod tests {
     const NEG: &[u8] =
         include_bytes!("../../crates/otp-detector/tests/fixtures/negative/newsletter_1.eml");
 
-    async fn wait_until(f: impl Fn() -> bool) {
-        for _ in 0..500 {
-            if f() {
-                return;
-            }
-            tokio::task::yield_now().await;
-            std::thread::sleep(Duration::from_millis(2));
+    /// Wait until the auto-clear task has called clear_if_equals. A real-time
+    /// watchdog thread releases the wait after 5 s so a missing call fails the
+    /// test (assertions follow) instead of hanging; tokio's paused clock can't
+    /// be used for this because it would auto-advance.
+    async fn wait_for_clear(cb: &FakeClipboard) {
+        let n = cb.cleared.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(5));
+            n.notify_one();
+        });
+        if cb.clear_calls.lock().unwrap().is_empty() {
+            cb.cleared.notified().await;
         }
     }
 
@@ -316,8 +338,13 @@ mod tests {
         p.handle(FolderKind::Inbox, HIGH).await;
         tokio::time::sleep(Duration::from_secs(119)).await;
         assert_eq!(cb.get_text().as_deref(), Some("482913"));
+        assert!(cb.clear_calls.lock().unwrap().is_empty());
         tokio::time::sleep(Duration::from_secs(2)).await;
-        wait_until(|| cb.get_text().is_none()).await;
+        wait_for_clear(&cb).await;
+        assert_eq!(
+            *cb.clear_calls.lock().unwrap(),
+            vec![("482913".to_string(), true)]
+        );
         assert_eq!(cb.get_text(), None);
     }
 
@@ -328,10 +355,11 @@ mod tests {
         tokio::time::sleep(Duration::from_secs(60)).await;
         cb.set_secret("hello", true).unwrap();
         tokio::time::sleep(Duration::from_secs(61)).await;
-        for _ in 0..50 {
-            tokio::task::yield_now().await;
-            std::thread::sleep(Duration::from_millis(2));
-        }
+        wait_for_clear(&cb).await;
+        assert_eq!(
+            *cb.clear_calls.lock().unwrap(),
+            vec![("482913".to_string(), false)]
+        );
         assert_eq!(cb.get_text().as_deref(), Some("hello"));
     }
 
@@ -360,8 +388,10 @@ mod tests {
     async fn copy_item_recopies_link_and_unknown_id() {
         let (p, cb, _, _) = setup();
         p.handle(FolderKind::Inbox, LINK).await;
-        assert!(p.copy_item(1));
+        assert!(p.copy_item(1).await);
         assert!(cb.get_text().unwrap().starts_with("https://"));
-        assert!(!p.copy_item(99));
+        assert!(!p.copy_item(99).await);
+        tokio::time::sleep(Duration::from_secs(300)).await;
+        assert!(cb.clear_calls.lock().unwrap().is_empty());
     }
 }
