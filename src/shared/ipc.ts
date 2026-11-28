@@ -11,13 +11,18 @@ export interface HistoryItem {
   auto_copied: boolean;
 }
 
+export interface StatusError {
+  email: string;
+  host: string;
+  kind: "auth_failed" | "retrying";
+}
+
 export interface StatusView {
   watching: number;
   total: number;
   paused: boolean;
   paused_until_unix: number | null;
-  /** [email, message] per failing account. */
-  errors: [string, string][];
+  errors: StatusError[];
 }
 
 export const getHistory = () => invoke<HistoryItem[]>("get_history");

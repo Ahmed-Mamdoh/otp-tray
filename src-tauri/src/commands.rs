@@ -18,17 +18,29 @@ pub struct StatusView {
     pub paused: bool,
     /// Unix time the pause ends (for "Paused until 14:30").
     pub paused_until_unix: Option<i64>,
-    /// `(email, message)` per failing account.
-    pub errors: Vec<(String, String)>,
+    /// One entry per failing account; the UI words the message.
+    pub errors: Vec<StatusError>,
 }
 
-/// User-facing text for a failing status; `None` when the account is fine.
-pub fn status_message(status: &ConnStatus, host: &str) -> Option<String> {
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorKind {
+    AuthFailed,
+    Retrying,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct StatusError {
+    pub email: String,
+    pub host: String,
+    pub kind: ErrorKind,
+}
+
+/// Which problem a status is, `None` when the account is fine.
+pub fn error_kind(status: &ConnStatus) -> Option<ErrorKind> {
     match status {
-        ConnStatus::AuthFailed => Some("Password rejected \u{2014} update it".to_string()),
-        ConnStatus::Retrying { .. } | ConnStatus::Offline => {
-            Some(format!("Can't reach {host} \u{2014} retrying"))
-        }
+        ConnStatus::AuthFailed => Some(ErrorKind::AuthFailed),
+        ConnStatus::Retrying { .. } | ConnStatus::Offline => Some(ErrorKind::Retrying),
         ConnStatus::Connecting | ConnStatus::Watching => None,
     }
 }
@@ -46,8 +58,11 @@ pub fn build_status(
     let errors = accounts
         .iter()
         .filter_map(|a| {
-            let msg = status_message(statuses.get(&a.id)?, &a.host)?;
-            Some((a.email.clone(), msg))
+            Some(StatusError {
+                email: a.email.clone(),
+                host: a.host.clone(),
+                kind: error_kind(statuses.get(&a.id)?)?,
+            })
         })
         .collect();
     StatusView {
@@ -181,22 +196,28 @@ mod tests {
     }
 
     #[test]
-    fn messages_per_status() {
-        let m = |s| status_message(&s, "imap.gmail.com");
+    fn kind_per_status() {
         assert_eq!(
-            m(ConnStatus::AuthFailed).unwrap(),
-            "Password rejected \u{2014} update it"
+            error_kind(&ConnStatus::AuthFailed),
+            Some(ErrorKind::AuthFailed)
         );
         assert_eq!(
-            m(ConnStatus::Retrying { in_secs: 5 }).unwrap(),
-            "Can't reach imap.gmail.com \u{2014} retrying"
+            error_kind(&ConnStatus::Retrying { in_secs: 5 }),
+            Some(ErrorKind::Retrying)
         );
+        assert_eq!(error_kind(&ConnStatus::Offline), Some(ErrorKind::Retrying));
+        assert_eq!(error_kind(&ConnStatus::Watching), None);
+        assert_eq!(error_kind(&ConnStatus::Connecting), None);
+    }
+
+    #[test]
+    fn error_kind_serializes_snake_case() {
+        let v = serde_json::to_string(&ErrorKind::AuthFailed).unwrap();
+        assert_eq!(v, "\"auth_failed\"");
         assert_eq!(
-            m(ConnStatus::Offline).unwrap(),
-            "Can't reach imap.gmail.com \u{2014} retrying"
+            serde_json::to_string(&ErrorKind::Retrying).unwrap(),
+            "\"retrying\""
         );
-        assert!(m(ConnStatus::Watching).is_none());
-        assert!(m(ConnStatus::Connecting).is_none());
     }
 
     #[test]
@@ -218,10 +239,11 @@ mod tests {
         assert_eq!(v.paused_until_unix, None);
         assert_eq!(
             v.errors,
-            vec![(
-                "b@yahoo.com".to_string(),
-                "Password rejected \u{2014} update it".to_string()
-            )]
+            vec![StatusError {
+                email: "b@yahoo.com".to_string(),
+                host: "imap.mail.yahoo.com".to_string(),
+                kind: ErrorKind::AuthFailed
+            }]
         );
     }
 

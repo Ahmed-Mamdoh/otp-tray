@@ -71,7 +71,7 @@ function renderStatus() {
   let text: string;
   if (first) {
     state = "error";
-    text = first[1];
+    text = first.kind === "auth_failed" ? S.authFailed : S.unreachable(first.host);
   } else if (s.paused) {
     state = "paused";
     text = s.paused_until_unix ? S.pausedUntil(timeFmt.format(s.paused_until_unix * 1000)) : S.paused;
@@ -80,8 +80,10 @@ function renderStatus() {
   }
   statusEl.dataset.state = state;
   const t = el("span", "text", text);
-  if (first) t.title = first[0];
-  statusEl.append(el("span", "dot"), t);
+  if (first) t.title = first.email;
+  const marker = first ? el("span", "marker", S.errorMarker) : el("span", "dot");
+  if (first) marker.setAttribute("aria-hidden", "true");
+  statusEl.append(marker, t);
   if (first) {
     const fix = button("fix", S.fixLabel, null, S.fix);
     fix.addEventListener("click", () => void ipc.openSettings());

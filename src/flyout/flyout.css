@@ -65,8 +65,9 @@ svg {
   background: var(--text-muted);
 }
 
-.status[data-state="error"] .dot {
-  background: var(--warn);
+.status .marker {
+  color: var(--warn);
+  flex: none;
 }
 
 .status .text {
