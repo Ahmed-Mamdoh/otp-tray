@@ -2680,6 +2680,7 @@ dependencies = [
  "tracing",
  "uuid",
  "webpki-roots",
+ "windows",
 ]
 
 [[package]]

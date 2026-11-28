@@ -1,3 +1,4 @@
+pub mod clipboard_win;
 pub mod secrets;
 pub mod settings;
 pub mod watcher;
