@@ -24,6 +24,7 @@ export interface StatusView {
   paused: boolean;
   paused_until_unix: number | null;
   errors: StatusError[];
+  connecting: string[];
 }
 
 export const getHistory = () => invoke<HistoryItem[]>("get_history");

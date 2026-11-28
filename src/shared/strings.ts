@@ -113,4 +113,5 @@ export const T = {
   comingSoon: "Coming soon",
   saveFailed: "Could not save that",
   genericError: "Something went wrong",
+  badPort: "Port must be between 1 and 65535",
 } as const;

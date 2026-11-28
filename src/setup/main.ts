@@ -138,34 +138,41 @@ function renderCredentials() {
     if (test.disabled) return;
     const password = pw.input.value;
     pw.input.value = "";
-    const portNum = port.input.value.trim() === "" ? null : Number(port.input.value);
     const custom = provider === "Custom";
+    const portNum = Number(port.input.value.trim());
+    if (custom && !(Number.isInteger(portNum) && portNum >= 1 && portNum <= 65535)) {
+      msg.set("error", `${T.errorMarker} ${T.badPort}`);
+      announce(T.badPort);
+      port.input.focus();
+      return;
+    }
     test.disabled = true;
     test.textContent = T.testing;
     msg.set("", "");
-    ipc
-      .addAccount({
-        provider,
-        email: email.input.value,
-        password,
-        host: custom ? host.input.value : null,
-        port: custom ? (Number.isInteger(portNum) ? portNum : 0) : null,
-      })
-      .then(
-        async (acct) => {
-          justAdded = acct;
-          await refresh();
-          renderDone();
-        },
-        (err: unknown) => {
-          const text = typeof err === "string" ? err : T.genericError;
-          msg.set("error", `${T.errorMarker} ${text}`);
-          announce(text);
-          test.disabled = false;
-          test.textContent = T.test;
-          pw.input.focus();
-        },
-      );
+    void (async () => {
+      let added = false;
+      try {
+        justAdded = await ipc.addAccount({
+          provider,
+          email: email.input.value,
+          password,
+          host: custom ? host.input.value : null,
+          port: custom ? portNum : null,
+        });
+        added = true;
+        await refresh();
+        renderDone();
+      } catch (err: unknown) {
+        // Once the account exists, a failed refresh is not a login error.
+        const text = !added && typeof err === "string" ? err : T.genericError;
+        msg.set("error", `${T.errorMarker} ${text}`);
+        announce(text);
+        pw.input.focus();
+      } finally {
+        test.disabled = false;
+        test.textContent = T.test;
+      }
+    })();
   });
 }
 
@@ -231,7 +238,8 @@ function toggles(): HTMLElement {
 }
 
 // Settings view.
-function accountState(a: ipc.AccountConfig): "ok" | "auth" | "retry" {
+function accountState(a: ipc.AccountConfig): "ok" | "auth" | "retry" | "connecting" {
+  if (status?.connecting.includes(a.email)) return "connecting";
   const err = status?.errors.find((e) => e.email === a.email);
   if (!err) return "ok";
   return err.kind === "auth_failed" ? "auth" : "retry";
@@ -240,13 +248,13 @@ function accountState(a: ipc.AccountConfig): "ok" | "auth" | "retry" {
 function renderAccount(a: ipc.AccountConfig): HTMLLIElement {
   const st = accountState(a);
   const li = el("li", "account");
-  li.dataset.state = st === "ok" ? "ok" : "error";
+  li.dataset.state = st === "ok" ? "ok" : st === "connecting" ? "wait" : "error";
   const top = el("div", "top");
   const who = el("div", "who");
   const email = el("div", "email", a.email);
   email.title = a.email;
   const stateText =
-    st === "ok" ? T.statusWatching : st === "auth" ? `${T.errorMarker} ${T.authFailed}` : `${T.errorMarker} ${T.statusRetrying}`;
+    st === "ok" ? T.statusWatching : st === "connecting" ? T.statusConnecting : st === "auth" ? `${T.errorMarker} ${T.authFailed}` : `${T.errorMarker} ${T.statusRetrying}`;
   who.append(email, el("div", "state", stateText));
   const remove = btn(T.remove, "btn danger", () => {
     remove.disabled = true;

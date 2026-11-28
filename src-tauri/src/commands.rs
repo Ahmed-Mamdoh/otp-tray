@@ -21,6 +21,8 @@ pub struct StatusView {
     pub paused_until_unix: Option<i64>,
     /// One entry per failing account; the UI words the message.
     pub errors: Vec<StatusError>,
+    /// Emails of accounts that have no status yet or are still connecting.
+    pub connecting: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
@@ -66,8 +68,14 @@ pub fn build_status(
             })
         })
         .collect();
+    let connecting = accounts
+        .iter()
+        .filter(|a| matches!(statuses.get(&a.id), None | Some(ConnStatus::Connecting)))
+        .map(|a| a.email.clone())
+        .collect();
     StatusView {
         watching,
+        connecting,
         total: accounts.len(),
         paused,
         paused_until_unix: if paused { paused_until_unix } else { None },
@@ -178,6 +186,8 @@ const ERR_PORT: &str = "Port must be between 1 and 65535";
 const ERR_PASSWORD: &str = "Enter the app password";
 const ERR_TIMEOUT: &str = "Can't reach server";
 const DEFAULT_PORT: u16 = 993;
+const ERR_SECRET_DELETE: &str =
+    "Removed, but couldn't delete the saved password from Windows Credential Manager";
 
 /// Checks the user's input for a new account and returns the config pieces
 /// (trimmed email, host, port). The password is validated separately.
@@ -220,11 +230,31 @@ async fn run_login_test(cfg: &AccountConfig, password: &str) -> Result<(), Strin
     }
 }
 
-fn save_settings(state: &AppState, s: &Settings) -> Result<(), String> {
-    settings::save(&state.data_dir, s).map_err(|e| {
+/// Copy-then-swap: runs `change` on a copy of the settings, saves the copy,
+/// and only then replaces the live settings. A failed change or save leaves
+/// memory exactly as it was.
+fn apply_and_save(
+    live: &std::sync::RwLock<Settings>,
+    dir: &std::path::Path,
+    change: impl FnOnce(&mut Settings) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut guard = live.write().unwrap_or_else(|e| e.into_inner());
+    let mut next = guard.clone();
+    change(&mut next)?;
+    save_to(dir, &next)?;
+    *guard = next;
+    Ok(())
+}
+
+fn save_to(dir: &std::path::Path, s: &Settings) -> Result<(), String> {
+    settings::save(dir, s).map_err(|e| {
         tracing::error!(error = %e, "saving settings failed");
         "Could not save settings".to_string()
     })
+}
+
+fn save_settings(state: &AppState, s: &Settings) -> Result<(), String> {
+    save_to(&state.data_dir, s)
 }
 
 fn store_password(id: &str, password: &str) -> Result<(), String> {
@@ -322,25 +352,31 @@ pub fn remove_account(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<(), String> {
-    {
-        let mut s = state.settings.write().unwrap_or_else(|e| e.into_inner());
+    // Save first; memory changes only if the save worked.
+    apply_and_save(&state.settings, &state.data_dir, |s| {
         let before = s.accounts.len();
         s.accounts.retain(|a| a.id != id);
         if s.accounts.len() == before {
             return Err("Account not found".into());
         }
-        save_settings(&state, &s)?;
-    }
+        Ok(())
+    })?;
+    // The account is gone from settings, so this stops its watcher.
     crate::restart_account(&app, &id);
-    // A missing secret is fine: the goal is that it is gone.
-    let _ = crate::secrets::delete_password(&id);
     tracing::info!(account = %id, "account removed");
-    Ok(())
+    match crate::secrets::delete_password(&id) {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => {
+            tracing::warn!(account = %id, error = %e, "deleting saved password failed");
+            Err(ERR_SECRET_DELETE.into())
+        }
+    }
 }
 
-/// Replaces the password of an account whose login was rejected.
+/// Replaces the password of an account whose login was rejected. The new
+/// password is tested first; nothing is stored if the login fails.
 #[tauri::command]
-pub fn update_password(
+pub async fn update_password(
     app: AppHandle,
     state: State<'_, AppState>,
     id: String,
@@ -349,16 +385,16 @@ pub fn update_password(
     if password.is_empty() {
         return Err(ERR_PASSWORD.into());
     }
-    let known = state
+    let cfg = state
         .settings
         .read()
         .unwrap_or_else(|e| e.into_inner())
         .accounts
         .iter()
-        .any(|a| a.id == id);
-    if !known {
-        return Err("Account not found".into());
-    }
+        .find(|a| a.id == id)
+        .cloned()
+        .ok_or_else(|| "Account not found".to_string())?;
+    run_login_test(&cfg, &password).await?;
     store_password(&id, &password)?;
     crate::restart_account(&app, &id);
     Ok(())
@@ -381,15 +417,14 @@ pub fn update_settings(
     state: State<'_, AppState>,
     s: Settings,
 ) -> Result<(), String> {
-    let autostart_changed;
-    {
-        let mut cur = state.settings.write().unwrap_or_else(|e| e.into_inner());
+    let mut autostart_changed = false;
+    apply_and_save(&state.settings, &state.data_dir, |cur| {
         autostart_changed = cur.start_with_windows != s.start_with_windows;
         cur.start_with_windows = s.start_with_windows;
         cur.clear_clipboard_after_secs = s.clear_clipboard_after_secs;
         cur.allow_clipboard_history = s.allow_clipboard_history;
-        save_settings(&state, &cur)?;
-    }
+        Ok(())
+    })?;
     if autostart_changed {
         crate::apply_autostart(&app, s.start_with_windows);
     }
@@ -578,5 +613,56 @@ mod tests {
             connect_error_message(&ImapErr::Protocol("x".into())),
             "IMAP is turned off for this account"
         );
+    }
+
+    #[test]
+    fn failed_save_leaves_live_settings_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        // A file where the data dir should be: create_dir_all/save must fail.
+        let bad = dir.path().join("not-a-dir");
+        std::fs::write(&bad, "x").unwrap();
+        let live = std::sync::RwLock::new(Settings::default());
+        let r = apply_and_save(&live, &bad, |s| {
+            s.start_with_windows = false;
+            s.accounts.push(acct("a", "a@x.org", "h"));
+            Ok(())
+        });
+        assert_eq!(r, Err("Could not save settings".to_string()));
+        assert_eq!(*live.read().unwrap(), Settings::default());
+    }
+
+    #[test]
+    fn successful_save_swaps_and_persists() {
+        let dir = tempfile::tempdir().unwrap();
+        let live = std::sync::RwLock::new(Settings::default());
+        apply_and_save(&live, dir.path(), |s| {
+            s.allow_clipboard_history = true;
+            Ok(())
+        })
+        .unwrap();
+        assert!(live.read().unwrap().allow_clipboard_history);
+        assert!(settings::load(dir.path()).allow_clipboard_history);
+    }
+
+    #[test]
+    fn rejected_change_touches_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let live = std::sync::RwLock::new(Settings::default());
+        let r = apply_and_save(&live, dir.path(), |s| {
+            s.start_with_windows = false;
+            Err("nope".into())
+        });
+        assert_eq!(r, Err("nope".to_string()));
+        assert_eq!(*live.read().unwrap(), Settings::default());
+        assert!(!dir.path().join("settings.json").exists());
+    }
+
+    #[test]
+    fn status_lists_accounts_without_status_as_connecting() {
+        let accounts = [acct("a", "a@x.org", "h"), acct("b", "b@x.org", "h")];
+        let mut st = HashMap::new();
+        st.insert("b".to_string(), ConnStatus::Watching);
+        let v = build_status(&accounts, &st, false, None);
+        assert_eq!(v.connecting, vec!["a@x.org".to_string()]);
     }
 }
