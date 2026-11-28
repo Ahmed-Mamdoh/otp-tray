@@ -1,0 +1,297 @@
+/* Logical properties only, so the layout mirrors for RTL languages. */
+html,
+body {
+  margin: 0;
+  min-block-size: 100vh;
+  background: var(--surface);
+  font: 14px/1.45 var(--font-ui);
+  color: var(--text);
+}
+
+:root[data-mica="true"] body {
+  background: transparent;
+}
+
+#app {
+  box-sizing: border-box;
+  min-block-size: 100vh;
+  padding: 28px 32px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+h1 {
+  margin: 0;
+  font: 600 22px/1.25 var(--font-display);
+}
+
+h2 {
+  margin: 0 0 8px;
+  font: 600 14px/1.3 var(--font-ui);
+}
+
+.hint,
+.muted {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* Buttons */
+.btn {
+  min-block-size: 32px;
+  padding-inline: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.btn.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  background: var(--accent);
+}
+
+.btn.danger {
+  color: var(--warn);
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* Provider grid */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.provider {
+  inline-size: 100%;
+  min-block-size: 64px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  font-weight: 600;
+}
+
+.provider:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+/* Form */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field label {
+  font-weight: 600;
+}
+
+.field input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 34px;
+  padding-inline: 10px;
+  border: 1px solid var(--border);
+  border-block-end-color: var(--text-muted);
+  border-radius: 4px;
+  background: var(--surface-raised);
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 110px;
+  gap: 10px;
+}
+
+ol.guide {
+  margin: 0;
+  padding-inline-start: 20px;
+  color: var(--text-muted);
+}
+
+/* Messages */
+.msg {
+  min-block-size: 20px;
+  margin: 0;
+}
+
+.msg[data-kind="error"] {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.msg[data-kind="ok"] {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+/* Toggles */
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+  margin-block-end: 8px;
+  font-weight: 600;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 32px;
+}
+
+.toggle input {
+  inline-size: 18px;
+  block-size: 18px;
+  accent-color: var(--accent);
+}
+
+/* Accounts */
+.accounts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+
+.account .top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.account .who {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.account .email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.account .state {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.account[data-state="ok"] .state {
+  color: var(--ok);
+}
+
+.account[data-state="error"] .state {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.fix-row {
+  display: flex;
+  gap: 8px;
+}
+
+.fix-row input {
+  flex: 1;
+  min-block-size: 32px;
+  padding-inline: 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-block-start: auto;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.footer .link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.footer .link:disabled {
+  color: var(--text-muted);
+}

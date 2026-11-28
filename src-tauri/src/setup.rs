@@ -1,8 +1,50 @@
-//! Setup / settings window. Task 12 builds it; until then this only logs.
+//! The setup / settings window: created on demand, focused when it already
+//! exists. Closing it destroys the webview (the tray app keeps running).
 
-use tauri::AppHandle;
+use tauri::utils::config::WindowEffectsConfig;
+use tauri::window::Effect;
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
-/// Opens the setup window (stub until Task 12).
-pub fn open_setup_window(_app: &AppHandle) {
-    tracing::info!("open_setup_window (stub: setup window arrives in Task 12)");
+pub const LABEL: &str = "setup";
+const WIDTH: f64 = 520.0;
+const HEIGHT: f64 = 620.0;
+
+/// Opens the setup window, or brings the existing one to the front. Runs off
+/// the caller's thread: creating a window from a tray handler can deadlock.
+pub fn open_setup_window(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move { open_now(&app) });
+}
+
+fn open_now(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(LABEL) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return;
+    }
+    let mica = crate::flyout::mica_available();
+    let mut b = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("setup.html".into()))
+        .title("otp-tray setup")
+        .inner_size(WIDTH, HEIGHT)
+        .resizable(false)
+        .maximizable(false)
+        .center()
+        .focused(true);
+    if mica {
+        b = b.transparent(true).effects(WindowEffectsConfig {
+            effects: vec![Effect::Mica],
+            state: None,
+            radius: None,
+            color: None,
+            interactive: false,
+        });
+    }
+    match b.build() {
+        Ok(w) => {
+            let _ = w.set_focus();
+            tracing::info!(mica, "setup window created");
+        }
+        Err(e) => tracing::error!(error = %e, "setup window failed"),
+    }
 }

@@ -3,8 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>otp-tray setup</title>
+    <link rel="stylesheet" href="/src/shared/theme.css" />
+    <link rel="stylesheet" href="/src/setup/setup.css" />
     <script type="module" src="/src/setup/main.ts" defer></script>
   </head>
-  <body></body>
+  <body>
+    <main id="app"></main>
+    <div class="sr-only" id="live" role="status" aria-live="polite"></div>
+  </body>
 </html>

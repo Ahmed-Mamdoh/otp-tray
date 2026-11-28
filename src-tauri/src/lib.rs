@@ -315,6 +315,14 @@ pub fn run() {
             commands::hide_flyout,
             commands::fit_flyout,
             commands::flyout_env,
+            commands::test_connection,
+            commands::add_account,
+            commands::remove_account,
+            commands::update_password,
+            commands::get_settings,
+            commands::update_settings,
+            commands::open_app_password_page,
+            commands::app_version,
         ])
         .setup(setup)
         .build(tauri::generate_context!())

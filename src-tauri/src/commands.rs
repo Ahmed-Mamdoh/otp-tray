@@ -4,10 +4,11 @@
 use crate::AppState;
 use crate::history::HistoryItem;
 use crate::notify::is_openable_link;
-use crate::settings::AccountConfig;
-use crate::watcher::ConnStatus;
+use crate::settings::{self, AccountConfig, Provider, Settings};
+use crate::watcher::{ConnStatus, connect_error_message, test_login};
 use serde::Serialize;
 use std::collections::HashMap;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
@@ -168,6 +169,248 @@ pub fn flyout_env() -> bool {
     crate::flyout::mica_available()
 }
 
+/// Overall limit for a connection test (connect + LOGIN + SELECT).
+const TEST_TIMEOUT: Duration = Duration::from_secs(20);
+const ERR_DUPLICATE: &str = "This account is already added";
+const ERR_EMAIL: &str = "Enter a full email address";
+const ERR_HOST: &str = "Enter the IMAP server host";
+const ERR_PORT: &str = "Port must be between 1 and 65535";
+const ERR_PASSWORD: &str = "Enter the app password";
+const ERR_TIMEOUT: &str = "Can't reach server";
+const DEFAULT_PORT: u16 = 993;
+
+/// Checks the user's input for a new account and returns the config pieces
+/// (trimmed email, host, port). The password is validated separately.
+pub fn validate_new_account(
+    existing: &[AccountConfig],
+    provider: Provider,
+    email: &str,
+    host: Option<&str>,
+    port: Option<u16>,
+) -> Result<(String, String, u16), String> {
+    let email = email.trim();
+    if !email.contains('@') || email.starts_with('@') || email.ends_with('@') {
+        return Err(ERR_EMAIL.into());
+    }
+    if existing.iter().any(|a| a.email.eq_ignore_ascii_case(email)) {
+        return Err(ERR_DUPLICATE.into());
+    }
+    let (host, port) = match provider.imap_host() {
+        Some(h) => (h.to_string(), DEFAULT_PORT),
+        None => {
+            let host = host.map(str::trim).unwrap_or("");
+            if host.is_empty() || host.chars().any(|c| c.is_whitespace() || c == '/') {
+                return Err(ERR_HOST.into());
+            }
+            match port {
+                Some(p) if p >= 1 => (host.to_string(), p),
+                _ => return Err(ERR_PORT.into()),
+            }
+        }
+    };
+    Ok((email.to_string(), host, port))
+}
+
+/// Runs the login test under the overall timeout and words any failure.
+async fn run_login_test(cfg: &AccountConfig, password: &str) -> Result<(), String> {
+    match tokio::time::timeout(TEST_TIMEOUT, test_login(cfg, password)).await {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(e)) => Err(connect_error_message(&e).to_string()),
+        Err(_) => Err(ERR_TIMEOUT.to_string()),
+    }
+}
+
+fn save_settings(state: &AppState, s: &Settings) -> Result<(), String> {
+    settings::save(&state.data_dir, s).map_err(|e| {
+        tracing::error!(error = %e, "saving settings failed");
+        "Could not save settings".to_string()
+    })
+}
+
+fn store_password(id: &str, password: &str) -> Result<(), String> {
+    crate::secrets::set_password(id, password).map_err(|e| {
+        tracing::error!(error = %e, "storing password failed");
+        "Could not store the password".to_string()
+    })
+}
+
+#[tauri::command]
+pub async fn test_connection(
+    state: State<'_, AppState>,
+    provider: Provider,
+    email: String,
+    password: String,
+    host: Option<String>,
+    port: Option<u16>,
+) -> Result<(), String> {
+    let existing = state
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .accounts
+        .clone();
+    let (email, host, port) =
+        validate_new_account(&existing, provider, &email, host.as_deref(), port)?;
+    if password.is_empty() {
+        return Err(ERR_PASSWORD.into());
+    }
+    let cfg = AccountConfig {
+        id: "test".into(),
+        email,
+        provider,
+        host,
+        port,
+    };
+    run_login_test(&cfg, &password).await
+}
+
+#[tauri::command]
+pub async fn add_account(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    provider: Provider,
+    email: String,
+    password: String,
+    host: Option<String>,
+    port: Option<u16>,
+) -> Result<AccountConfig, String> {
+    let existing = state
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .accounts
+        .clone();
+    let (email, host, port) =
+        validate_new_account(&existing, provider, &email, host.as_deref(), port)?;
+    if password.is_empty() {
+        return Err(ERR_PASSWORD.into());
+    }
+    let cfg = AccountConfig {
+        id: uuid::Uuid::new_v4().to_string(),
+        email,
+        provider,
+        host,
+        port,
+    };
+    run_login_test(&cfg, &password).await?;
+    {
+        // Re-check under the write lock: another add may have raced the test.
+        let mut s = state.settings.write().unwrap_or_else(|e| e.into_inner());
+        validate_new_account(
+            &s.accounts,
+            provider,
+            &cfg.email,
+            Some(&cfg.host),
+            Some(cfg.port),
+        )?;
+        store_password(&cfg.id, &password)?;
+        s.accounts.push(cfg.clone());
+        if let Err(e) = save_settings(&state, &s) {
+            s.accounts.retain(|a| a.id != cfg.id);
+            let _ = crate::secrets::delete_password(&cfg.id);
+            return Err(e);
+        }
+    }
+    tracing::info!(account = %cfg.id, "account added");
+    crate::restart_account(&app, &cfg.id);
+    Ok(cfg)
+}
+
+#[tauri::command]
+pub fn remove_account(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<(), String> {
+    {
+        let mut s = state.settings.write().unwrap_or_else(|e| e.into_inner());
+        let before = s.accounts.len();
+        s.accounts.retain(|a| a.id != id);
+        if s.accounts.len() == before {
+            return Err("Account not found".into());
+        }
+        save_settings(&state, &s)?;
+    }
+    crate::restart_account(&app, &id);
+    // A missing secret is fine: the goal is that it is gone.
+    let _ = crate::secrets::delete_password(&id);
+    tracing::info!(account = %id, "account removed");
+    Ok(())
+}
+
+/// Replaces the password of an account whose login was rejected.
+#[tauri::command]
+pub fn update_password(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    password: String,
+) -> Result<(), String> {
+    if password.is_empty() {
+        return Err(ERR_PASSWORD.into());
+    }
+    let known = state
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .accounts
+        .iter()
+        .any(|a| a.id == id);
+    if !known {
+        return Err("Account not found".into());
+    }
+    store_password(&id, &password)?;
+    crate::restart_account(&app, &id);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_settings(state: State<'_, AppState>) -> Settings {
+    state
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
+/// Applies the toggles. Accounts only change through add/remove, so whatever
+/// the UI sends for them is ignored.
+#[tauri::command]
+pub fn update_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    s: Settings,
+) -> Result<(), String> {
+    let autostart_changed;
+    {
+        let mut cur = state.settings.write().unwrap_or_else(|e| e.into_inner());
+        autostart_changed = cur.start_with_windows != s.start_with_windows;
+        cur.start_with_windows = s.start_with_windows;
+        cur.clear_clipboard_after_secs = s.clear_clipboard_after_secs;
+        cur.allow_clipboard_history = s.allow_clipboard_history;
+        save_settings(&state, &cur)?;
+    }
+    if autostart_changed {
+        crate::apply_autostart(&app, s.start_with_windows);
+    }
+    Ok(())
+}
+
+/// Opens the provider's fixed https app-password page. No caller-supplied URL.
+#[tauri::command]
+pub fn open_app_password_page(app: AppHandle, provider: Provider) {
+    if let Some(url) = provider.app_password_url() {
+        let ok = app.opener().open_url(url, None::<&str>).is_ok();
+        tracing::info!(?provider, ok, "opened app-password page");
+    }
+}
+
+/// The app version for the settings footer.
+#[tauri::command]
+pub fn app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -269,5 +512,71 @@ mod tests {
         // A code is never opened, even if its text looks like a link.
         assert_eq!(link_to_open(Some(item("code", "https://x.com"))), None);
         assert_eq!(link_to_open(None), None);
+    }
+
+    fn existing() -> Vec<AccountConfig> {
+        vec![acct("a", "Me@Gmail.com", "imap.gmail.com")]
+    }
+
+    #[test]
+    fn validate_rejects_duplicate_email_case_insensitively() {
+        let r = validate_new_account(&existing(), Provider::Gmail, " me@gmail.COM ", None, None);
+        assert_eq!(r, Err("This account is already added".to_string()));
+    }
+
+    #[test]
+    fn validate_requires_at_sign() {
+        for bad in ["", "nobody", "@x.com", "x@"] {
+            assert!(
+                validate_new_account(&[], Provider::Gmail, bad, None, None).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_known_provider_uses_fixed_host() {
+        let r = validate_new_account(
+            &[],
+            Provider::Yahoo,
+            "a@yahoo.com",
+            Some("evil.example"),
+            Some(1),
+        );
+        assert_eq!(
+            r,
+            Ok(("a@yahoo.com".into(), "imap.mail.yahoo.com".into(), 993))
+        );
+    }
+
+    #[test]
+    fn validate_custom_needs_host_and_port() {
+        let c = |h: Option<&str>, p| validate_new_account(&[], Provider::Custom, "a@x.org", h, p);
+        assert!(c(None, Some(993)).is_err());
+        assert!(c(Some("  "), Some(993)).is_err());
+        assert!(c(Some("mail.x.org"), None).is_err());
+        assert!(c(Some("mail.x.org"), Some(0)).is_err());
+        assert_eq!(
+            c(Some(" mail.x.org "), Some(143)),
+            Ok(("a@x.org".into(), "mail.x.org".into(), 143))
+        );
+        assert_eq!(c(Some("mail.x.org"), Some(65535)).unwrap().2, 65535);
+    }
+
+    #[test]
+    fn test_connection_maps_auth_error() {
+        use crate::watcher::ImapErr;
+        assert_eq!(
+            connect_error_message(&ImapErr::Auth),
+            "Wrong email or app password"
+        );
+        assert_eq!(
+            connect_error_message(&ImapErr::Network("x".into())),
+            "Can't reach server"
+        );
+        assert_eq!(
+            connect_error_message(&ImapErr::Protocol("x".into())),
+            "IMAP is turned off for this account"
+        );
     }
 }

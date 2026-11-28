@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { ProviderId } from "./strings";
 
 export interface HistoryItem {
   id: number;
@@ -35,6 +36,42 @@ export const hideFlyout = () => invoke<void>("hide_flyout");
 export const fitFlyout = (height: number) => invoke<void>("fit_flyout", { height });
 /** True when the window has Mica behind it. */
 export const flyoutEnv = () => invoke<boolean>("flyout_env");
+
+
+export interface AccountConfig {
+  id: string;
+  email: string;
+  provider: ProviderId;
+  host: string;
+  port: number;
+}
+
+export interface Settings {
+  accounts: AccountConfig[];
+  start_with_windows: boolean;
+  clear_clipboard_after_secs: number | null;
+  allow_clipboard_history: boolean;
+}
+
+export interface NewAccount {
+  provider: ProviderId;
+  email: string;
+  password: string;
+  host: string | null;
+  port: number | null;
+}
+
+// Passwords cross this boundary once, UI to backend; nothing sends one back.
+export const testConnection = (a: NewAccount) => invoke<void>("test_connection", { ...a });
+export const addAccount = (a: NewAccount) => invoke<AccountConfig>("add_account", { ...a });
+export const removeAccount = (id: string) => invoke<void>("remove_account", { id });
+export const updatePassword = (id: string, password: string) =>
+  invoke<void>("update_password", { id, password });
+export const getSettings = () => invoke<Settings>("get_settings");
+export const updateSettings = (s: Settings) => invoke<void>("update_settings", { s });
+export const openAppPasswordPage = (provider: ProviderId) =>
+  invoke<void>("open_app_password_page", { provider });
+export const appVersion = () => invoke<string>("app_version");
 
 export const onHistoryUpdated = (cb: () => void): Promise<UnlistenFn> =>
   listen("history-updated", () => cb());
