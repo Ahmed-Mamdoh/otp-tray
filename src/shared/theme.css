@@ -3,8 +3,11 @@
 :root {
   color-scheme: light dark;
 
-  --accent: #0067c0;
-  --on-accent: #ffffff;
+  /* Brand orange from the logo. Text on it is dark; where the accent is
+     itself text or an icon on a light surface, --accent-ink keeps contrast. */
+  --accent: #ffa41b;
+  --on-accent: #1c1c1c;
+  --accent-ink: light-dark(#9a5700, #ffb547);
   --radius-sm: 4px;
   --radius: 8px;
   --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
@@ -37,13 +40,6 @@
 
   --shadow-flyout: 0 8px 16px rgb(0 0 0 / 14%);
   --ease: cubic-bezier(0, 0, 0, 1);
-}
-
-@supports (color: AccentColor) {
-  :root {
-    --accent: AccentColor;
-    --on-accent: AccentColorText;
-  }
 }
 
 /* With Mica behind the window the surfaces become see-through tints. */
@@ -90,7 +86,7 @@ svg {
   flex: none;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.4;
+  stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }

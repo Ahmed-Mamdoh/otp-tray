@@ -98,6 +98,7 @@ button.card {
 .card-icon svg {
   inline-size: 20px;
   block-size: 20px;
+  /* 1.2 at 20px draws the same 1.5px line as the 16px icons. */
   stroke-width: 1.2;
 }
 
@@ -188,7 +189,7 @@ button.card {
 }
 
 .add .card-icon {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* "…" menu (popover anchored to its button) */
@@ -233,7 +234,7 @@ button.card {
 .select {
   min-block-size: 32px;
   min-inline-size: 180px;
-  padding-inline: 10px 8px;
+  padding-inline: 12px 8px;
   border: 1px solid var(--control-stroke);
   border-block-end-color: var(--control-stroke-bottom);
   border-radius: var(--radius-sm);
@@ -300,7 +301,7 @@ button.card {
   gap: 12px;
   inline-size: 100%;
   min-block-size: 56px;
-  padding-inline: 14px;
+  padding-inline: 16px;
   border: 1px solid var(--card-stroke);
   border-radius: var(--radius);
   background: var(--card);
@@ -318,10 +319,10 @@ button.card {
   flex: none;
   inline-size: 28px;
   block-size: 28px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--subtle-hover);
   color: var(--text-muted);
-  font: 700 14px/1 var(--font-display);
+  font: 600 14px/1 var(--font-display);
 }
 
 /* Steps */
@@ -346,8 +347,8 @@ button.card {
   display: grid;
   place-items: center;
   flex: none;
-  inline-size: 22px;
-  block-size: 22px;
+  inline-size: 24px;
+  block-size: 24px;
   border-radius: 50%;
   background: var(--subtle-hover);
   font: 600 12px/1 var(--font-ui);
@@ -357,7 +358,7 @@ button.card {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .field input,
@@ -365,7 +366,7 @@ button.card {
   box-sizing: border-box;
   inline-size: 100%;
   min-block-size: 32px;
-  padding-inline: 10px;
+  padding-inline: 12px;
   border: 1px solid var(--control-stroke);
   border-block-end: 1px solid var(--text-muted);
   border-radius: var(--radius-sm);
@@ -375,14 +376,14 @@ button.card {
 .field input:focus,
 .fix-row input:focus {
   outline: none;
-  border-block-end: 2px solid var(--accent);
+  border-block-end: 2px solid var(--accent-ink);
   background: light-dark(#fff, rgb(30 30 30 / 70%));
 }
 
 .field-row {
   display: grid;
-  grid-template-columns: 1fr 110px;
-  gap: 10px;
+  grid-template-columns: 1fr 112px;
+  gap: 12px;
 }
 
 .fix-row {

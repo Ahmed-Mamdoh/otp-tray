@@ -32,6 +32,19 @@ function timeEl(unix: number): HTMLSpanElement {
   return t;
 }
 
+/** A code element. Numeric codes of six or more digits show as two groups
+ *  ("482 913"); the groups are separate spans, so the text stays the raw code. */
+function codeEl(cls: string, value: string): HTMLDivElement {
+  const node = el("div", cls);
+  if (/^\d{6,}$/.test(value)) {
+    const half = Math.floor(value.length / 2);
+    node.append(el("span", "group", value.slice(0, half)), el("span", "group", value.slice(half)));
+  } else {
+    node.textContent = value;
+  }
+  return node;
+}
+
 // Header: app name, live status, pause and settings.
 function renderHead() {
   headEl.replaceChildren();
@@ -166,7 +179,7 @@ function renderLatest() {
   card.append(el("div", "eyebrow", S.latest));
   const isLink = it.kind === "link";
   // Codes are text content only: never in a title attribute or a log.
-  card.append(el("div", isLink ? "code link" : "code", isLink ? S.linkTitle : it.value));
+  card.append(isLink ? el("div", "code link", S.linkTitle) : codeEl("code", it.value));
   const row = el("div", "hero-row");
   row.append(meta(it), actionButton(it, "btn primary"));
   card.append(row);
@@ -185,7 +198,7 @@ function renderEarlier() {
     const li = el("li", "row");
     const main = el("div", "main");
     const isLink = it.kind === "link";
-    main.append(el("div", isLink ? "value link" : "value", isLink ? S.linkTitle : it.value), meta(it));
+    main.append(isLink ? el("div", "value link", S.linkTitle) : codeEl("value", it.value), meta(it));
     li.append(main, actionButton(it, "btn small"));
     list.append(li);
   }
