@@ -733,3 +733,7 @@ expect = "none"
 [[case]]
 file = "negative/invitation_code_promo_1.eml"
 expect = "none"
+
+[[case]]
+file = "negative/address_footer_1.eml"
+expect = "none"

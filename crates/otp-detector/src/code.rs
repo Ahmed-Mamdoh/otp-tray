@@ -86,6 +86,14 @@ static CARD_TAIL_RE: LazyLock<Regex> = LazyLock::new(|| {
     )
     .unwrap()
 });
+/// A US state code right before a ZIP ("San Francisco, CA 94105"): company
+/// addresses in transactional footers that carry no unsubscribe line.
+static US_STATE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"\b(?:AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|PR)\.?,?\s*$",
+    )
+    .unwrap()
+});
 static PHONE_WORD_RE: LazyLock<Regex> = LazyLock::new(|| {
     words("call|tel|tel.|fax|whatsapp|hotline|telefon|teléfono|téléphone|telefone|اتصل|هاتف")
 });
@@ -342,8 +350,17 @@ impl Context {
             || near(text, &self.orders, r, 25)
             || ORDER_TIGHT_RE.is_match(prefix(text, r.start, 40))
             || CARD_TAIL_RE.is_match(prefix(text, r.start, 40))
+            || us_zip(text, c)
             || next_to_currency(text, r)
     }
+}
+
+/// A 5-digit ZIP (or ZIP+4, read as its first five digits) after a state
+/// code. Only plain numeric runs: boxes are always a code.
+fn us_zip(text: &str, c: &Raw) -> bool {
+    c.kind == Kind::Numeric
+        && c.value.len() == 5
+        && US_STATE_RE.is_match(prefix(text, c.range.start, 8))
 }
 
 /// Up to `max_chars` chars of `text` ending at byte `end`.
@@ -471,6 +488,15 @@ mod tests {
         assert!(values("Hi\nUnsubscribe here. Code 482913").is_empty());
         assert!(values("Account ID-482913 or 482913_x").is_empty());
         assert!(values("Sent 2026. Promo MAY2026 or 2026SALE").is_empty());
+        assert_eq!(values("Slack, 500 Howard St, San Francisco, CA 94105"), Vec::<String>::new());
+        assert!(values("Austin TX 78701-1234").is_empty());
+    }
+
+    #[test]
+    fn zip_rule_keeps_real_codes() {
+        // A state-like word that is not right before the number is ignored.
+        assert_eq!(values("Your CA code is: 94105"), ["94105"]);
+        assert_eq!(values("Code: 482913, CA"), ["482913"]);
     }
 
     #[test]

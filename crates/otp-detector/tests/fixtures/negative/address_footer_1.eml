@@ -1,0 +1,16 @@
+From: "Slack" <feedback@slack.example>
+To: user@example.com
+Subject: New sign-in to your workspace
+Date: Sun, 29 Nov 2026 17:05:40 +0000
+Message-ID: <fx0601@slack.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Hi there,
+
+We noticed a new sign-in to your Acme workspace from Chrome on Windows.
+If this was you, there's nothing else to do.
+
+Made by Slack Technologies, LLC
+500 Howard Street | San Francisco, CA 94105
