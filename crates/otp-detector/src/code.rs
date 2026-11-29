@@ -27,6 +27,9 @@ pub(crate) struct Candidate {
 enum Kind {
     Numeric,
     Alnum,
+    /// Letters only, split by one dash into 3-4 letter halves ("LUP-UXJ",
+    /// Slack). Kept only with evidence: plain words look the same.
+    Letters,
     Boxes,
 }
 
@@ -159,6 +162,9 @@ fn from_rendered(r: &Rendered) -> Vec<Candidate> {
         let evidence = c.kind == Kind::Boxes
             || r.emphasized(&c.range)
             || near(text, &ctx.code_words, &c.range, ANCHOR);
+        if c.kind == Kind::Letters && !evidence {
+            continue;
+        }
         match seen.get(&c.value) {
             Some(&i) => {
                 let o = &mut out[i];
@@ -261,9 +267,17 @@ fn alnum_tokens(text: &str, out: &mut Vec<Raw>) {
             .is_none_or(|(x, y)| x.len().abs_diff(y.len()) <= 2);
         if !balanced
             || !(6..=8).contains(&value.len())
-            || !value.chars().any(|c| c.is_ascii_digit())
             || !value.chars().any(|c| c.is_ascii_uppercase())
         {
+            continue;
+        }
+        let has_digit = value.chars().any(|c| c.is_ascii_digit());
+        let letter_halves = m.as_str().split_once('-').is_some_and(|(x, y)| {
+            [x, y]
+                .iter()
+                .all(|h| (3..=4).contains(&h.len()) && h.chars().all(|c| c.is_ascii_uppercase()))
+        });
+        if !has_digit && !letter_halves {
             continue;
         }
         let before = text[..m.start()].chars().next_back();
@@ -274,7 +288,12 @@ fn alnum_tokens(text: &str, out: &mut Vec<Raw>) {
         {
             continue;
         }
-        out.push(Raw::new(value, m.range(), Kind::Alnum));
+        let kind = if has_digit {
+            Kind::Alnum
+        } else {
+            Kind::Letters
+        };
+        out.push(Raw::new(value, m.range(), kind));
     }
 }
 
@@ -343,6 +362,7 @@ impl Context {
                     && (near(text, &self.dates, r, 20) || !near(text, &self.code_words, r, ANCHOR))
             }
             Kind::Alnum => YEAR_TAG_RE.is_match(&c.value),
+            Kind::Letters => false,
         };
         year || near_before(text, &self.phone_words, r, 12)
             || overlaps(&self.phones, r)
@@ -488,8 +508,21 @@ mod tests {
         assert!(values("Hi\nUnsubscribe here. Code 482913").is_empty());
         assert!(values("Account ID-482913 or 482913_x").is_empty());
         assert!(values("Sent 2026. Promo MAY2026 or 2026SALE").is_empty());
-        assert_eq!(values("Slack, 500 Howard St, San Francisco, CA 94105"), Vec::<String>::new());
+        assert_eq!(
+            values("Slack, 500 Howard St, San Francisco, CA 94105"),
+            Vec::<String>::new()
+        );
         assert!(values("Austin TX 78701-1234").is_empty());
+    }
+
+    #[test]
+    fn letter_only_dashed_codes_need_evidence() {
+        assert_eq!(values("Your confirmation code: LUP-UXJ"), ["LUPUXJ"]);
+        assert!(html_candidates("<p>Enter this:</p><p><b>LUP-UXJ</b></p>")[0].evidence);
+        // Without a code word or emphasis, a dashed word pair is not a code.
+        assert!(values("Read our FAQ-HELP page or OPT-OUT").is_empty());
+        // Only 3-4 letter halves; no undashed letter runs.
+        assert!(values("Your code: SIGN-UP or VERIFY").is_empty());
     }
 
     #[test]

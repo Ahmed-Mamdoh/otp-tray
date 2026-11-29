@@ -1,0 +1,16 @@
+From: "Slack" <no-reply@slack.example>
+To: user@example.com
+Subject: Slack confirmation code: QZR-WKT
+Date: Sun, 29 Nov 2026 17:05:40 +0000
+Message-ID: <fx0602@slack.example>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+<!DOCTYPE html><html><body><table width="100%"><tr><td>
+<h1>Confirm your email address</h1>
+<p>Your confirmation code is below &mdash; enter it in your open browser window and we'll help you get signed in.</p>
+<table style="background:#f5f4f5;border-radius:4px"><tr><td style="font-size:30px;line-height:38px;padding:24px">QZR-WKT</td></tr></table>
+<p>If you didn't request this email, there's nothing to worry about &mdash; you can safely ignore it.</p>
+<p>Made by Slack Technologies, LLC<br>500 Howard Street | San Francisco, CA 94105</p>
+</td></tr></table></body></html>

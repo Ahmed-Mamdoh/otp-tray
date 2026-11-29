@@ -61,6 +61,12 @@ value = "538902"
 min_confidence = "high"
 
 [[case]]
+file = "positive/slack_letters_code.eml"
+expect = "code"
+value = "QZRWKT"
+min_confidence = "high"
+
+[[case]]
 file = "positive/notion_code.eml"
 expect = "code"
 value = "263148"
