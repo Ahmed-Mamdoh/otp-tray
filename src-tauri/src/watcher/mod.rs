@@ -27,10 +27,12 @@ pub use session::{ImapConnector, test_login};
 
 /// How long one IDLE lasts before it is ended and a NOOP heartbeat is sent.
 pub const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
-/// Poll interval for INBOX on servers without IDLE.
-pub const INBOX_POLL: Duration = Duration::from_secs(15);
-/// Poll interval for the junk folder on servers without IDLE.
-pub const JUNK_POLL: Duration = Duration::from_secs(30);
+/// Poll interval for INBOX on servers that are polled (no IDLE, or Gmail,
+/// whose IDLE push lags 10-60 s while any command sees new mail in a few
+/// seconds). One small UID FETCH per tick.
+pub const INBOX_POLL: Duration = Duration::from_secs(2);
+/// Poll interval for the junk folder on polled servers.
+pub const JUNK_POLL: Duration = Duration::from_secs(4);
 /// A connection that stayed in Watching this long resets the backoff.
 pub const STABLE_AFTER: Duration = Duration::from_secs(60);
 /// How often the wake detector compares the wall and monotonic clocks.
@@ -1005,6 +1007,35 @@ mod tests {
         server.store("INBOX", 1, unix_now(), b"polled");
         until(&mut rx, &message(FolderKind::Inbox, b"polled")).await;
         assert!(t0.elapsed() <= INBOX_POLL, "took {:?}", t0.elapsed());
+    }
+
+    /// Polling is what Gmail gets (its IDLE push lags 10-60 s), so a code
+    /// must surface within a couple of seconds, in INBOX and in spam.
+    #[tokio::test(start_paused = true)]
+    async fn polled_mail_surfaces_within_seconds() {
+        let server = FakeServer::new(&[("INBOX", &[]), ("[Gmail]/Spam", &["\\Junk"])]);
+        server.state.lock().unwrap().no_idle = true;
+        let (mut rx, _cancel) = start(&server);
+        until(&mut rx, &status(ConnStatus::Watching)).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        let t0 = Instant::now();
+        server.store("INBOX", 1, unix_now(), b"inbox code");
+        until(&mut rx, &message(FolderKind::Inbox, b"inbox code")).await;
+        assert!(
+            t0.elapsed() <= Duration::from_secs(2),
+            "inbox took {:?}",
+            t0.elapsed()
+        );
+
+        let t0 = Instant::now();
+        server.store("[Gmail]/Spam", 1, unix_now(), b"spam code");
+        until(&mut rx, &message(FolderKind::Junk, b"spam code")).await;
+        assert!(
+            t0.elapsed() <= Duration::from_secs(5),
+            "spam took {:?}",
+            t0.elapsed()
+        );
     }
 
     #[tokio::test(start_paused = true)]

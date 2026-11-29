@@ -92,9 +92,19 @@ impl ImapConnector {
             .map_err(map_err)?;
         Ok(ImapSession {
             session: Some(session),
-            has_idle: caps.has_str("IDLE"),
+            has_idle: use_idle(&self.host, caps.has_str("IDLE")),
         })
     }
+}
+
+/// Whether to wait with IDLE or poll. Gmail advertises IDLE, but measured
+/// against the same messages its `EXISTS` push arrived 10-56 s after
+/// delivery, while NOOP, STATUS or FETCH saw the message within 3-7 s.
+/// A code that shows up a minute late is useless, so Gmail is polled.
+fn use_idle(host: &str, advertised: bool) -> bool {
+    let host = host.to_ascii_lowercase();
+    let gmail = host == "imap.gmail.com" || host == "imap.googlemail.com";
+    advertised && !gmail
 }
 
 #[async_trait]
@@ -388,6 +398,15 @@ impl MailSession for ImapSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gmail_polls_instead_of_idle() {
+        assert!(!use_idle("imap.gmail.com", true));
+        assert!(!use_idle("IMAP.GMAIL.COM", true));
+        assert!(!use_idle("imap.googlemail.com", true));
+        assert!(use_idle("outlook.office365.com", true));
+        assert!(!use_idle("mail.example.com", false));
+    }
 
     #[test]
     fn body_fetch_is_a_peek_capped_at_512_kib() {

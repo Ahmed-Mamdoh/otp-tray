@@ -73,13 +73,13 @@ Email access: IMAP + app password (chosen) vs Gmail API OAuth (needs Google veri
 
 - **Rust core (src-tauri)**
   - `accounts`: account config (non-secret parts in a JSON settings file in AppData) plus secrets in Credential Manager. Multiple accounts are supported.
-  - `watcher`: one task per account. Connect over IMAPS (TLS, port 993) and select INBOX. Use **IMAP IDLE** for push, re-issuing IDLE every ~25 min. If the server doesn't support IDLE, poll every 15 s. On disconnect, reconnect with exponential backoff (cap 5 min) and show the status in the tray.
+  - `watcher`: one task per account. Connect over IMAPS (TLS, port 993) and select INBOX. Use **IMAP IDLE** for push, re-issuing IDLE every ~25 min. If the server doesn't support IDLE, or is Gmail (whose IDLE push was measured 10-56 s late while a plain FETCH saw the mail in 3-7 s), poll every 2 s instead. On disconnect, reconnect with exponential backoff (cap 5 min) and show the status in the tray.
   - It only looks at messages that arrive after the watcher starts (track the highest UID) and whose INTERNALDATE is ≤ 10 min old. It fetches headers plus the body (text and html parts, capped at the first 512 KiB) of new messages only. It never marks mail as read (`BODY.PEEK`).
   - `detector`: pure function `email → Option<Detection { kind: Code|Link, value, sender_name, confidence }>`. It's unit-testable in isolation (see 9.3).
   - `actions`: copy to the clipboard, show the notification, push to the flyout history (last 10 items, in memory).
   - Optional clipboard auto-clear: if the clipboard still holds the code after 2 min, clear it. Setting, default on.
   - **Clipboard privacy** *(design choice)*: codes are always excluded from Windows cloud clipboard sync. By default they're also kept out of Win+V history, the way password managers do it, with a setting to allow it. This uses the Win32 clipboard formats `ExcludeClipboardContentFromMonitorProcessing` / `CanIncludeInClipboardHistory=0` / `CanUploadToCloudClipboard=0`, so clipboard writes go through a small Win32 module (the `windows` crate) instead of `tauri-plugin-clipboard-manager`.
-  - **Spam/Junk** *(design choice)*: watched too, because a missed code feels like the app is broken. Each account gets a second connection that IDLEs on the provider's Spam/Junk folder, found via the `\Junk` special-use flag, with a poll every 30 s if IDLE isn't available. That's 2 connections per account, well under Gmail's 15. Codes found in spam get the same handling, plus a "(from Spam)" note in the notification.
+  - **Spam/Junk** *(design choice)*: watched too, because a missed code feels like the app is broken. Each account gets a second connection that IDLEs on the provider's Spam/Junk folder, found via the `\Junk` special-use flag, polled every 4 s where INBOX is polled. That's 2 connections per account, well under Gmail's 15. Codes found in spam get the same handling, plus a "(from Spam)" note in the notification.
 - **UI (web, inside Tauri)**
   - Tray flyout window: borderless, Mica effect, anchored above the tray icon (positioner plugin), closes on blur.
   - Setup / settings window.
