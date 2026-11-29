@@ -241,4 +241,12 @@ mod tests {
         m.insert("a0".into(), ConnStatus::Watching);
         assert_eq!(tray_state(&m, false), TrayState::Normal);
     }
+
+    #[test]
+    fn tray_icons_decode() {
+        for s in [TrayState::Normal, TrayState::Paused, TrayState::Error] {
+            let img = icon_for(s).expect("tray icon should decode");
+            assert!(img.width() >= 16 && img.height() >= 16, "{s:?}");
+        }
+    }
 }

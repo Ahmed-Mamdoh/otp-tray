@@ -1,0 +1,35 @@
+{
+  "brand": "otp-tray",
+  "tagline": "Ctrl+V and you're in.",
+  "brief": "A small Windows 11 tray app that watches your inbox over IMAP, spots the verification code in a new email and copies it to the clipboard. It should feel quick, quiet, private and native to Windows, and it has to read at 16 px in the system tray.",
+  "adjectives": ["quick", "quiet", "private", "effortless"],
+  "criteria": "Success: reads at 16 px in the tray, works in light and dark mode, avoids the lock/shield/envelope clichés of security apps.",
+  "industry": "software",
+  "mockups": ["app-icon", "favicon-tab", "readme", "website", "sticker", "social"],
+  "nav": ["Download", "Privacy", "GitHub"],
+  "brand_color": "#FFA41B",
+  "tile_color": "#1C1C1C",
+  "greyscale": false,
+  "designer": "otp-tray",
+  "round": 2,
+  "concepts": [
+    {
+      "name": "Drop",
+      "symbol": "kit/otp-tray-symbol.svg",
+      "lockup": "kit/otp-tray-horizontal.svg",
+      "symbol_on_tile": "kit/otp-tray-symbol-small-reversed.svg",
+      "symbol_on_dark": "kit/otp-tray-symbol-reversed.svg",
+      "lockup_on_dark": "kit/otp-tray-horizontal-reversed.svg",
+      "stacked_on_dark": "kit/otp-tray-stacked-reversed.svg",
+      "idea": "A code tile drops into the tray: the app catches it so you don't have to.",
+      "rationale": [
+        "Says the name: the tray is the product and the place it lives",
+        "Amber tile = the code; it also replaces the hyphen in the wordmark",
+        "Two shapes only, with a heavier small-size cut for 16 px",
+        "No lock, shield or envelope: stands apart from security apps"
+      ]
+    }
+  ],
+  "recommendation": "Drop in amber on ink: simple enough for the tray, warm enough to notice, and it grows into tray-state icons (paused, error) by changing only the tile.",
+  "next_steps": ["Swap the Tauri default icons for the new app icon", "Draw tray-state icons (normal, paused, error)", "Add the horizontal lockup to the README header"]
+}
