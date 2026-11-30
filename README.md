@@ -6,7 +6,7 @@
 
 **otp-tray — grabs email verification codes and copies them for you. Ctrl+V and you're in.**
 
-<!-- demo.gif: add docs/media/demo.gif here (≤10 s, ≤3 MB): sign-up page → email arrives → notification → Ctrl+V -->
+![Demo: signing in to Slack. The code email arrives, a notification says "WV9ALU copied, From Slack", the code is pasted into the page and the sign-in completes.](docs/media/demo.gif)
 
 otp-tray is a small Windows 11 tray app. It watches your inbox over IMAP, spots the verification code in a new email, and copies it to the clipboard. It is not an authenticator app: it does not generate codes, it only reads the emails that already carry them.
 
