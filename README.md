@@ -25,8 +25,6 @@ otp-tray is a small Windows 11 tray app. It watches your inbox over IMAP, spots 
 - The installer is an NSIS setup of about 4.3 MB and installs per user (no admin rights needed).
 - **SmartScreen warning.** The installer is not code-signed yet, because there is no code-signing certificate yet. Windows will show "Windows protected your PC". Click **More info**, then **Run anyway**. Signing through SignPath is planned.
 
-<!-- smartscreen.png: add docs/media/smartscreen.png here (the "Windows protected your PC" dialog with More info expanded) -->
-
 ## Setup (about 2 minutes)
 
 1. Open the app from the tray and pick your provider.
