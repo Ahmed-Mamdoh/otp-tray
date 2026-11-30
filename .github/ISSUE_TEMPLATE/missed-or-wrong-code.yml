@@ -1,0 +1,42 @@
+name: Missed or wrong code
+description: A code was not detected, or the wrong value was copied.
+labels: [detector]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks. Detection bugs are fixed by adding a test email to the corpus, so a sample helps most.
+        **Never paste a real email**, even redacted. Write a synthetic one with a made-up sender, name and code that keeps the same layout and wording.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What happened?
+      options:
+        - A code was missed (no notification)
+        - A code was only offered as "Possible code" but should have been copied
+        - The wrong value was copied automatically
+        - A non-code email triggered a notification
+    validations:
+      required: true
+  - type: input
+    id: sender
+    attributes:
+      label: Service that sent it
+      placeholder: e.g. Netflix, Steam, a bank
+  - type: input
+    id: language
+    attributes:
+      label: Email language
+      placeholder: e.g. English, Arabic
+  - type: textarea
+    id: sample
+    attributes:
+      label: Synthetic sample
+      description: The text (or HTML) of a made-up email with the same structure. Mark which value should be the code.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: otp-tray version
+    validations:
+      required: true

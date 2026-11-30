@@ -1,0 +1,28 @@
+name: Bug report
+description: Connection, setup, tray, notification or clipboard problems.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Email provider
+      placeholder: Gmail, Yahoo, iCloud, Zoho, Fastmail, other IMAP
+  - type: input
+    id: version
+    attributes:
+      label: otp-tray version and Windows build
+      placeholder: 0.1.0 on Windows 11 23H2
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: Daily log files are in `%APPDATA%\otp-tray\logs`. They carry only the account id, never codes or passwords, but check before pasting.
+      render: text

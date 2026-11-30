@@ -38,7 +38,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNCREYzOUMxMEMyNzU3RTQKUldUa1Z5Y013VG5mTysrY0ZFZjNUVjBuS0hseFdoak5zNFBtYUlTdXd0UXdTdGZnbVBkQit0blMK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEY1N0Y0NTM3QzU2MzU4MzkKUldRNVdHUEZOMFYvOVNYZTdMbjFyTGIwMjJLVlczakVlYjFoMlYwTmQzMmJ3S1RCL0o4MEF6VGsK",
       "endpoints": [
         "https://github.com/Ahmed-Mamdoh/otp-tray/releases/latest/download/latest.json"
       ]

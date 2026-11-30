@@ -4,7 +4,7 @@ Thanks for helping. This file covers the build, the tests, and the one rule that
 
 ## Build and run
 
-Requirements: Rust stable (MSVC toolchain), Node 20 or newer, Windows 11.
+Requirements: Rust stable (MSVC toolchain), Node 20.19 or newer, Windows 11.
 
 ```sh
 npm ci

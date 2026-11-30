@@ -1,16 +1,29 @@
 # otp-tray
 
+[![CI](https://github.com/Ahmed-Mamdoh/otp-tray/actions/workflows/ci.yml/badge.svg)](https://github.com/Ahmed-Mamdoh/otp-tray/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/Ahmed-Mamdoh/otp-tray?include_prereleases)](https://github.com/Ahmed-Mamdoh/otp-tray/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/Ahmed-Mamdoh/otp-tray)](LICENSE)
+
 **otp-tray — grabs email verification codes and copies them for you. Ctrl+V and you're in.**
 
 <!-- demo.gif: add docs/media/demo.gif here (≤10 s, ≤3 MB): sign-up page → email arrives → notification → Ctrl+V -->
 
 otp-tray is a small Windows 11 tray app. It watches your inbox over IMAP, spots the verification code in a new email, and copies it to the clipboard. It is not an authenticator app: it does not generate codes, it only reads the emails that already carry them.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/flyout-dark.png">
+  <img src="docs/media/flyout-light.png" width="380" alt="The otp-tray flyout: the latest code 482 913 from Netflix with a Copy button, and earlier items below it: a Figma verification link, a Slack code LUP-UXJ, and a GitHub code from the Spam folder.">
+</picture>
+
+**Status:** early release (v0.1). It works day to day on Gmail and the other providers listed below, but expect rough edges. Bug reports with a synthetic example email are the most useful thing you can send.
+
+**Not for you if:** your codes come by SMS (use Phone Link), you use Outlook.com or Hotmail (not supported yet), or you're on macOS or Linux (Windows only for now).
+
 ## Download
 
 - Get the latest installer from the [releases page](https://github.com/Ahmed-Mamdoh/otp-tray/releases/latest).
 - The installer is an NSIS setup of about 3.3 MB and installs per user (no admin rights needed).
-- **SmartScreen warning.** The v1 installer is not code-signed, because there is no code-signing certificate yet. Windows will show "Windows protected your PC". Click **More info**, then **Run anyway**. Signing through SignPath is planned.
+- **SmartScreen warning.** The installer is not code-signed yet, because there is no code-signing certificate yet. Windows will show "Windows protected your PC". Click **More info**, then **Run anyway**. Signing through SignPath is planned.
 
 <!-- smartscreen.png: add docs/media/smartscreen.png here (the "Windows protected your PC" dialog with More info expanded) -->
 
@@ -29,9 +42,7 @@ otp-tray is a small Windows 11 tray app. It watches your inbox over IMAP, spots 
 | Fastmail | `imap.fastmail.com` | https://app.fastmail.com/settings/security/apps |
 | Other | your server, over TLS on port 993 | depends on your provider |
 
-Outlook and Hotmail are not supported yet. Microsoft requires OAuth for IMAP, and that support is planned for v1.1.
-
-<!-- flyout-light.png and flyout-dark.png: add docs/media/flyout-light.png and docs/media/flyout-dark.png here (the history flyout in each theme) -->
+Outlook and Hotmail are not supported yet. Microsoft requires OAuth for IMAP, and that support is planned for a later release.
 
 ## Privacy: what it reads, what it never does
 
@@ -70,7 +81,7 @@ A code that came from the Spam folder gets " (from Spam)" added to the body. Not
 - **Keywords in seven languages:** English, Arabic, Spanish, French, German, Portuguese and Turkish.
 - **Auto-copy only with evidence.** A code is copied automatically only when it sits next to a code word, is bold or large, or is in digit boxes. Anything else becomes a "Possible code" notification, and you choose whether to copy it.
 - **Links:** only `https://` links are offered, and they are never opened automatically.
-- **Test corpus:** 144 synthetic `.eml` files in `crates/otp-detector/tests/fixtures`: 82 positive and 62 negative. The manifest lists 143 of them with expected results.
+- **Test corpus:** 146 synthetic `.eml` files in `crates/otp-detector/tests/fixtures`: 83 positive and 63 negative. The manifest lists 145 of them with expected results (one Steam Guard sample is kept for the known gap below).
 - **CI gate:** the build fails if any negative fixture is auto-copied. The threshold is zero false auto-copies.
 - **Known gap:** 5-character codes, such as Steam Guard codes, are not detected yet.
 
@@ -86,7 +97,7 @@ Pick the tool that fits your setup. If your codes arrive by email and you want t
 
 ## Build from source
 
-Requirements: Rust stable (MSVC toolchain), Node 20 or newer, and Windows 11.
+Requirements: Rust stable (MSVC toolchain), Node 20.19 or newer, and Windows 11.
 
 ```sh
 npm ci
